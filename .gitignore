@@ -64,3 +64,24 @@ whatsapp/wa.db
 whatsapp/contacts.json
 whatsapp/qr.png
 memory/jarvis_memory.db*
+
+# JARVIS - dados privados e credenciais
+config/api_keys.json
+config/api_keys.json.bak_voz
+config/google_token.json
+config/certs/
+config/jarvis.db
+config/voice_profile.npz
+config/voice_id_settings.json
+
+# Memórias e dados pessoais
+memory/convivio.json
+memory/convivio_*
+memory/convivio_backups/
+memory/autonomy.json
+memory/routine_patterns.json
+memory/unfinished_session.json
+memory/convivio_log.txt
+
+# Logs locais
+jarvis_log.txt
