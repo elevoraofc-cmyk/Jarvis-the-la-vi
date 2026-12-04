@@ -1,0 +1,32 @@
+CORREÇÃO DO JARVIS 3D LAB — PACOTE ENXUTO
+
+O que esta atualização corrige:
+1. O plugin não engole mais falhas ao importar a janela 3D. Antes, se window.py falhasse por qualquer motivo, o JARVIS criava uma sessão sem interface e podia dizer que abriu a simulação sem mostrar janela.
+2. Falhas na inicialização agora retornam a mensagem concreta e registram o traceback em config/lab3d_erro.log.
+3. Falhas que acontecem dentro do temporizador/desenho da janela também gravam o erro completo em config/lab3d_erro.log e mostram o caminho na própria interface.
+4. Foi incluído o módulo de diagnóstico que estava sendo chamado pelo plugin e pelo LEIA-ME, mas não existia neste pacote.
+
+INSTALAÇÃO
+1. Feche completamente o JARVIS.
+2. Extraia este ZIP.
+3. Copie as pastas core e plugins para a pasta principal do JARVIS (a mesma onde fica main.py).
+4. Aceite substituir os arquivos quando o Windows perguntar.
+5. Abra o JARVIS e peça para criar uma simulação 3D simples, por exemplo: "Jarvis, crie uma simulação 3D do sistema solar".
+
+DIAGNÓSTICO
+Se ainda falhar:
+1. Feche o JARVIS.
+2. Abra o CMD na pasta principal do JARVIS.
+3. Execute: python -m core.lab3d.diagnostico
+4. Envie o conteúdo de:
+   - config/lab3d_diagnostico.txt
+   - config/lab3d_erro.log
+
+IMPORTANTE
+Este é um pacote de substituição parcial. Ele contém apenas os arquivos alterados:
+- core/lab3d/diagnostico.py
+- core/lab3d/window.py
+- plugins/lab3d.py
+
+Não substitui o restante do JARVIS e não inclui geradores/renderizadores ou outras dependências que já precisam existir na instalação principal.
+O teste de diagnóstico verifica importações e a criação básica do Qt. Ele não substitui um teste de abertura real dentro do seu JARVIS.

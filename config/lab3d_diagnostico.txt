@@ -1,0 +1,13 @@
+Python 3.15.0rc3 · Windows-10-10.0.19045-SP0
+Pasta: C:\Users\Vinicius\Desktop\modelo 5
+[OK]     numpy — 2.5.4
+[OK]     opencv (cv2) — 5.0.0
+[OK]     pillow — 12.3.0
+[OK]     PyQt6 — ok
+[OK]     mediapipe (só para os gestos) — 1.2.3
+[OK]     módulos do laboratório (core.lab3d) — ok
+[OK]     plugin lab3d — plugin lab3d válido
+[OK]     criar e desenhar uma cena (sem janela) — 20 objetos, 663 faces desenhadas
+[OK]     abrir a janela 3D por 2 segundos — janela abriu e desenhou (26 FPS)
+
+Se algum item falhou, envie este relatório (config/lab3d_diagnostico.txt) e o config/lab3d_erro.log.

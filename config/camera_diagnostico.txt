@@ -1,0 +1,2 @@
+16:57:03  JARVIS iniciou; vigia da câmera aguardando
+16:57:11  câmera ativa e entregando imagem

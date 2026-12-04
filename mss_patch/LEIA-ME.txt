@@ -1,0 +1,13 @@
+CORRECAO DA CAPTURA DE TELA - JARVIS v23
+
+A resposta que o Jarvis deu confirma que a dependencia mss nao esta disponivel no ambiente Python em que ele esta rodando.
+
+1. Feche o Jarvis.
+2. Extraia este pacote na pasta principal do Jarvis (a pasta onde fica main.py).
+3. Execute instalar_mss.bat.
+4. Aguarde a verificacao de importacao terminar.
+5. Abra o Jarvis e diga: Jarvis, leia o que esta na tela.
+
+O instalador usa o comando python do Windows. Se o Jarvis for iniciado por um ambiente virtual diferente, abra esse ambiente e execute nele: python -m pip install mss
+
+Este pacote nao modifica voz, camera, HUD, Gemini, main.py ou outros modulos.
