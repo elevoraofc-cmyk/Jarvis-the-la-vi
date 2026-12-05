@@ -27,13 +27,13 @@ else:
 os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
 
 from PyQt6.QtCore import (
-    QEasingCurve, QLineF, QMimeData, QObject, QParallelAnimationGroup, QPointF,
+    QEasingCurve, QLineF, QMimeData, QObject, QParallelAnimationGroup, QPointF, QEvent,
     QPoint, QPropertyAnimation, QRect, QRectF, QSize, QSizeF, Qt, QTimer,
     QUrl, pyqtSignal,
 )
 from PyQt6.QtGui import (
     QBrush, QColor, QConicalGradient, QDragEnterEvent, QDropEvent, QFont,
-    QFontDatabase, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+    QFontDatabase, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath,
     QPen, QPixmap, QRadialGradient, QShortcut,
 )
 # Video playback for the HUD. Part of PyQt6, so it costs no new dependency —
@@ -3432,6 +3432,7 @@ class MainWindow(QMainWindow):
     _holo_text_sig  = pyqtSignal(str)            # live transcript chunk → advance the cards
     _holo_speak_sig = pyqtSignal(bool)           # speaking on/off → auto-clear timing
     _holo_clear_sig = pyqtSignal()
+    _global_minimize_sig = pyqtSignal()  # hotkey global para minimizar, sem restaurar
 
     def __init__(self, face_path: str):
         super().__init__()
@@ -3448,6 +3449,9 @@ class MainWindow(QMainWindow):
             apply_ui_accent(_ui_color)
 
         self.setWindowTitle(f"{_display} — {APP_VERSION}")
+        _app_icon = CONFIG_DIR / "jarvis.ico"
+        if _app_icon.is_file():
+            self.setWindowIcon(QIcon(str(_app_icon)))
         self.setMinimumSize(_MIN_W, _MIN_H)
         self.resize(_DEFAULT_W, _DEFAULT_H)
 
@@ -3475,6 +3479,11 @@ class MainWindow(QMainWindow):
         self.ptt_hold          = None   # callable: (held: bool) -> None — windowed chord
         self.wake_get_state    = None   # callable: () -> dict {enabled, awake, ready}
         self._muted            = False
+        self._mini_bar = None
+        self._taskbar_button_hidden = False
+        self._minimize_hotkey_stop = threading.Event()
+        self._global_minimize_sig.connect(self._minimize_from_hotkey)
+        self._build_mini_bar()
         self._current_file: str | None = None
         self._remote_overlay: RemoteKeyOverlay | None = None
         self._customize_overlay: CustomizeOverlay | None = None
@@ -3798,6 +3807,215 @@ class MainWindow(QMainWindow):
         sc_full.activated.connect(self._toggle_fullscreen)
         sc_intr = QShortcut(QKeySequence("Escape"), self)
         sc_intr.activated.connect(self._do_interrupt)
+
+        # F3 minimiza globalmente; não existe ação de restaurar nessa tecla.
+        if platform.system() == "Windows":
+            self._minimize_hotkey_thread = threading.Thread(
+                target=self._watch_minimize_hotkey, daemon=True, name="jarvis-minimize-hotkey"
+            )
+            self._minimize_hotkey_thread.start()
+
+    def _watch_minimize_hotkey(self):
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            vk = 0x72  # VK_F3
+            was_down = False
+            while not self._minimize_hotkey_stop.is_set():
+                is_down = bool(user32.GetAsyncKeyState(vk) & 0x8000)
+                if is_down and not was_down:
+                    self._global_minimize_sig.emit()
+                was_down = is_down
+                self._minimize_hotkey_stop.wait(0.035)
+        except Exception as exc:
+            print(f"[MiniBar] hotkey F3 indisponível: {exc}")
+
+    def _minimize_from_hotkey(self):
+        if not self.isMinimized():
+            self.showMinimized()
+
+    def _set_taskbar_button_visible(self, visible: bool):
+        """Toggle the Windows taskbar button without changing the window content."""
+        if platform.system() != "Windows":
+            return
+        try:
+            import ctypes
+            hwnd = int(self.winId())
+            GWL_EXSTYLE = -20
+            WS_EX_TOOLWINDOW = 0x00000080
+            WS_EX_APPWINDOW = 0x00040000
+            SWP_NOSIZE = 0x0001
+            SWP_NOMOVE = 0x0002
+            SWP_NOZORDER = 0x0004
+            SWP_NOACTIVATE = 0x0010
+            SWP_FRAMECHANGED = 0x0020
+            get_long = ctypes.windll.user32.GetWindowLongW
+            set_long = ctypes.windll.user32.SetWindowLongW
+            style = get_long(hwnd, GWL_EXSTYLE)
+            if visible:
+                style = (style | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW
+            else:
+                style = (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+            set_long(hwnd, GWL_EXSTYLE, style)
+            ctypes.windll.user32.SetWindowPos(
+                hwnd, None, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+            )
+            self._taskbar_button_hidden = not visible
+        except Exception as exc:
+            print(f"[MiniBar] não foi possível atualizar botão da barra de tarefas: {exc}")
+
+    def _build_mini_bar(self):
+        """Capsule translucida por fora, com corpo preto e cantos arredondados."""
+        bar = QWidget(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+                      | Qt.WindowType.WindowStaysOnTopHint)
+        bar.setObjectName("JarvisMiniBarWindow")
+        bar.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        bar.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        bar.setFixedSize(260, 56)
+        bar.setStyleSheet("QWidget#JarvisMiniBarWindow { background: transparent; border: none; }")
+
+        outer = QVBoxLayout(bar)
+        outer.setContentsMargins(2, 2, 2, 2)
+        outer.setSpacing(0)
+        class _DraggableCapsule(QFrame):
+            """Permite arrastar a barra pela area livre, sem interferir no botao."""
+            def __init__(self, parent=None):
+                super().__init__(parent)
+                self._drag_offset = None
+
+            def mousePressEvent(self, event):
+                if event.button() == Qt.MouseButton.LeftButton:
+                    self._drag_offset = event.globalPosition().toPoint() - bar.frameGeometry().topLeft()
+                    event.accept()
+                    return
+                super().mousePressEvent(event)
+
+            def mouseMoveEvent(self, event):
+                if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+                    bar.move(event.globalPosition().toPoint() - self._drag_offset)
+                    event.accept()
+                    return
+                super().mouseMoveEvent(event)
+
+            def mouseReleaseEvent(self, event):
+                self._drag_offset = None
+                super().mouseReleaseEvent(event)
+
+        capsule = _DraggableCapsule(bar)
+        capsule.setObjectName("JarvisMiniBarCapsule")
+        capsule.setStyleSheet("""
+            QFrame#JarvisMiniBarCapsule {
+                background-color: #050505;
+                border: 1px solid #30343a;
+                border-radius: 26px;
+            }
+            QLabel { color: #e8f7ff; background: transparent; border: none; }
+        """)
+        outer.addWidget(capsule)
+        layout = QHBoxLayout(capsule)
+        layout.setContentsMargins(11, 3, 8, 3)
+        layout.setSpacing(8)
+
+        icon_label = QLabel()
+        icon_path = CONFIG_DIR / "jarvis.ico"
+        if icon_path.is_file():
+            pix = QIcon(str(icon_path)).pixmap(28, 28)
+            if not pix.isNull():
+                icon_label.setPixmap(pix)
+        icon_label.setFixedSize(30, 30)
+        layout.addWidget(icon_label)
+
+        name = QLabel("J.A.R.V.I.S")
+        name.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
+        layout.addWidget(name)
+        layout.addStretch(1)
+
+        class _SquareExpandButton(QPushButton):
+            """Botao de restaurar com quatro cantos, como o icone de expandir."""
+            def __init__(self, parent=None):
+                super().__init__(parent)
+                self.setFixedSize(34, 34)
+                self.setToolTip("Restaurar JARVIS")
+                self.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.setStyleSheet("QPushButton { background: transparent; border: none; } QPushButton:hover { background: rgba(53,215,255,28); border-radius: 20px; }")
+            def paintEvent(self, event):
+                super().paintEvent(event)
+                p = QPainter(self)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor("#35d7ff"))
+
+                # Quatro cantos grossos em "L", sem ligar os segmentos
+                # pelo meio: o centro do quadrado fica totalmente aberto.
+                margin = 4.5
+                thickness = 3.2
+                # Bracos mais curtos deixam um vao bem visivel entre
+                # os quatro cantos, reforcando que o quadrado e aberto.
+                arm = 7.5
+                far = self.width() - margin
+                bottom = self.height() - margin
+
+                # Superior esquerdo
+                p.drawRect(QRectF(margin, margin, arm, thickness))
+                p.drawRect(QRectF(margin, margin, thickness, arm))
+                # Superior direito
+                p.drawRect(QRectF(far - arm, margin, arm, thickness))
+                p.drawRect(QRectF(far - thickness, margin, thickness, arm))
+                # Inferior esquerdo
+                p.drawRect(QRectF(margin, bottom - thickness, arm, thickness))
+                p.drawRect(QRectF(margin, bottom - arm, thickness, arm))
+                # Inferior direito
+                p.drawRect(QRectF(far - arm, bottom - thickness, arm, thickness))
+                p.drawRect(QRectF(far - thickness, bottom - arm, thickness, arm))
+                p.end()
+
+        restore_btn = _SquareExpandButton(capsule)
+        restore_btn.clicked.connect(self._restore_from_mini_bar)
+        layout.addWidget(restore_btn)
+        self._mini_bar = bar
+
+    def _show_mini_bar(self):
+        if self._mini_bar is None:
+            self._build_mini_bar()
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            return
+        area = screen.availableGeometry()
+        self._mini_bar.move(area.x() + (area.width() - self._mini_bar.width()) // 2,
+                            area.y() + 8)
+        self._mini_bar.show()
+        self._mini_bar.raise_()
+
+    def _restore_from_mini_bar(self):
+        if self._mini_bar is not None:
+            self._mini_bar.hide()
+        self._set_taskbar_button_visible(True)
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            if self.isMinimized():
+                QTimer.singleShot(80, self._finish_minimize_to_capsule)
+            else:
+                if self._mini_bar is not None:
+                    self._mini_bar.hide()
+                if self._taskbar_button_hidden:
+                    QTimer.singleShot(0, lambda: self._set_taskbar_button_visible(True))
+
+    def _finish_minimize_to_capsule(self):
+        if self.isMinimized():
+            self._set_taskbar_button_visible(False)
+            self._show_mini_bar()
+
+    def closeEvent(self, event):
+        self._minimize_hotkey_stop.set()
+        if self._mini_bar is not None:
+            self._mini_bar.close()
+        super().closeEvent(event)
 
     def _show_camera_frame(self, img_bytes: bytes):
         """Keep webcam frames private/in-background; never overlay them on the HUD."""
