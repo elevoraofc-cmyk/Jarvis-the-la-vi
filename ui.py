@@ -1468,7 +1468,7 @@ class SetupOverlay(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 22, 30, 22)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         def _lbl(txt, font_size=9, bold=False, color=C.PRI,
                  align=Qt.AlignmentFlag.AlignCenter):
@@ -3808,7 +3808,7 @@ class MainWindow(QMainWindow):
         sc_intr = QShortcut(QKeySequence("Escape"), self)
         sc_intr.activated.connect(self._do_interrupt)
 
-        # F3 minimiza globalmente; não existe ação de restaurar nessa tecla.
+        # AltGr minimiza globalmente; a restauração é feita pelo botão da cápsula.
         if platform.system() == "Windows":
             self._minimize_hotkey_thread = threading.Thread(
                 target=self._watch_minimize_hotkey, daemon=True, name="jarvis-minimize-hotkey"
@@ -3819,7 +3819,7 @@ class MainWindow(QMainWindow):
         try:
             import ctypes
             user32 = ctypes.windll.user32
-            vk = 0x72  # VK_F3
+            vk = 0xA5  # VK_RMENU (AltGr)
             was_down = False
             while not self._minimize_hotkey_stop.is_set():
                 is_down = bool(user32.GetAsyncKeyState(vk) & 0x8000)
@@ -3828,7 +3828,7 @@ class MainWindow(QMainWindow):
                 was_down = is_down
                 self._minimize_hotkey_stop.wait(0.035)
         except Exception as exc:
-            print(f"[MiniBar] hotkey F3 indisponível: {exc}")
+            print(f"[MiniBar] atalho AltGr indisponível: {exc}")
 
     def _minimize_from_hotkey(self):
         if not self.isMinimized():
@@ -3872,7 +3872,7 @@ class MainWindow(QMainWindow):
         bar.setObjectName("JarvisMiniBarWindow")
         bar.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         bar.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        bar.setFixedSize(260, 56)
+        bar.setFixedSize(238, 50)
         bar.setStyleSheet("QWidget#JarvisMiniBarWindow { background: transparent; border: none; }")
 
         outer = QVBoxLayout(bar)
@@ -3914,16 +3914,16 @@ class MainWindow(QMainWindow):
         """)
         outer.addWidget(capsule)
         layout = QHBoxLayout(capsule)
-        layout.setContentsMargins(11, 3, 8, 3)
+        layout.setContentsMargins(10, 2, 7, 2)
         layout.setSpacing(8)
 
         icon_label = QLabel()
         icon_path = CONFIG_DIR / "jarvis.ico"
         if icon_path.is_file():
-            pix = QIcon(str(icon_path)).pixmap(28, 28)
+            pix = QIcon(str(icon_path)).pixmap(24, 24)
             if not pix.isNull():
                 icon_label.setPixmap(pix)
-        icon_label.setFixedSize(30, 30)
+        icon_label.setFixedSize(26, 26)
         layout.addWidget(icon_label)
 
         name = QLabel("J.A.R.V.I.S")
@@ -3935,7 +3935,7 @@ class MainWindow(QMainWindow):
             """Botao de restaurar com quatro cantos, como o icone de expandir."""
             def __init__(self, parent=None):
                 super().__init__(parent)
-                self.setFixedSize(34, 34)
+                self.setFixedSize(28, 28)
                 self.setToolTip("Restaurar JARVIS")
                 self.setCursor(Qt.CursorShape.PointingHandCursor)
                 self.setStyleSheet("QPushButton { background: transparent; border: none; } QPushButton:hover { background: rgba(53,215,255,28); border-radius: 20px; }")
@@ -3948,11 +3948,11 @@ class MainWindow(QMainWindow):
 
                 # Quatro cantos grossos em "L", sem ligar os segmentos
                 # pelo meio: o centro do quadrado fica totalmente aberto.
-                margin = 4.5
-                thickness = 3.2
+                margin = 3.5
+                thickness = 2.7
                 # Bracos mais curtos deixam um vao bem visivel entre
                 # os quatro cantos, reforcando que o quadrado e aberto.
-                arm = 7.5
+                arm = 6.5
                 far = self.width() - margin
                 bottom = self.height() - margin
 
@@ -3991,7 +3991,7 @@ class MainWindow(QMainWindow):
         if self._mini_bar is not None:
             self._mini_bar.hide()
         self._set_taskbar_button_visible(True)
-        self.showNormal()
+        self.showFullScreen()
         self.raise_()
         self.activateWindow()
 
