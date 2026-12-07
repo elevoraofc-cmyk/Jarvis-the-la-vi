@@ -92,6 +92,7 @@
   .switch{width:46px;height:26px;border-radius:13px;background:var(--line);border:0;position:relative;flex:none}
   .switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#9aa6b8;transition:.15s}
   .switch.on{background:var(--pri-dim)} .switch.on::after{left:23px;background:var(--pri)}
+  select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;max-width:145px}
   .aviso{background:#1d1606;border:1px solid #4a3a0e;color:#f5d48a;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
 </style>
 </head>
@@ -124,6 +125,8 @@
   <h2 style="color:var(--pri);letter-spacing:.15em;font-size:16px">AJUSTES</h2>
   <div class="linha"><span>Responder com voz<small>O JARVIS fala as respostas em voz alta</small></span>
     <button class="switch" id="swVoz"></button></div>
+  <div class="linha"><span>Voz do JARVIS<small>Mesma família de voz do PC · padrão Charon</small></span>
+    <select id="selVoz"><option>Charon</option><option>Puck</option><option>Kore</option><option>Fenrir</option><option>Aoede</option></select></div>
   <div class="linha"><span>Aviso fixo em segundo plano<small>Mostra o JARVIS nas notificações enquanto o app está minimizado. Tocar nele volta para cá.</small></span>
     <button class="switch" id="swAviso"></button></div>
   <div class="linha"><span>Instalar na tela inicial<small id="instalarTxt">Abra o menu do navegador e escolha “Adicionar à tela inicial”.</small></span>
@@ -410,49 +413,138 @@ async function executar(nome, a) {
   return { erro: "ferramenta desconhecida" };
 }
 
-// ── Gemini ──────────────────────────────────────────────────────────────────
-const MODELOS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
-let modeloOk = LS.get("jarvis_modelo", MODELOS[0]);
-async function gemini(contents) {
-  const ordem = [modeloOk, ...MODELOS.filter((m) => m !== modeloOk)];
-  let ultimo;
-  for (const m of ordem) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": CFG.g },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema() }] }, contents, tools: FERRAMENTAS,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 1024 } }),
-    });
-    if (r.ok) { if (m !== modeloOk) { modeloOk = m; LS.set("jarvis_modelo", m); } return r.json(); }
-    ultimo = `Gemini ${r.status}: ${(await r.text()).slice(0, 160)}`;
-    if (![404, 429, 500, 503].includes(r.status)) break;
-  }
-  throw new Error(ultimo);
-}
+// ── Gemini Live: mesma voz nativa do JARVIS no PC ────────────────────────────
+// Uma conexão persistente elimina as tentativas sequenciais de modelos REST.
+// A resposta já chega como áudio Gemini (Charon por padrão), sem speechSynthesis
+// do Android/Chrome.
+const LIVE_MODEL = "models/gemini-3.8-live";
+const VOZES_JARVIS = ["Charon", "Puck", "Kore", "Fenrir", "Aoede"];
+let vozAtual = LS.get("jarvis_voice_name", CFG?.v || CFG?.voice || "Charon");
+if (!VOZES_JARVIS.includes(vozAtual)) vozAtual = "Charon";
+let liveSocket = null, liveReady = null, livePending = null;
+let liveToolBusy = false;
+let audioCtx = null, nextAudioTime = 0;
 
+function ativarAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch (e) { console.warn("áudio", e); }
+}
+function tocarAudioGemini(base64) {
+  if (!vozLigada) return;
+  try {
+    ativarAudio();
+    if (!audioCtx) return;
+    const raw = atob(base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const view = new DataView(bytes.buffer);
+    const count = Math.floor(bytes.length / 2);
+    if (!count) return;
+    const input = new Float32Array(count);
+    for (let i = 0; i < count; i++) input[i] = view.getInt16(i * 2, true) / 32768;
+    const ratio = 24000 / audioCtx.sampleRate;
+    const outCount = Math.max(1, Math.floor(input.length / ratio));
+    const buffer = audioCtx.createBuffer(1, outCount, audioCtx.sampleRate);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < outCount; i++) {
+      const p = i * ratio, a = Math.floor(p), b = Math.min(a + 1, input.length - 1), f = p - a;
+      channel[i] = input[a] * (1 - f) + input[b] * f;
+    }
+    const node = audioCtx.createBufferSource();
+    node.buffer = buffer; node.connect(audioCtx.destination);
+    const start = Math.max(audioCtx.currentTime + 0.025, nextAudioTime);
+    node.start(start); nextAudioTime = start + buffer.duration;
+  } catch (e) { console.warn("reprodução Gemini", e); }
+}
+function abrirLive() {
+  if (liveReady) return liveReady;
+  liveReady = new Promise((resolve, reject) => {
+    let pronto = false;
+    let timer;
+    const url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(CFG.g);
+    const ws = new WebSocket(url);
+    liveSocket = ws;
+    const falhar = (msg) => {
+      if (pronto) return;
+      pronto = true; clearTimeout(timer); liveReady = null;
+      reject(new Error(msg));
+    };
+    timer = setTimeout(() => { falhar("O Gemini Live demorou para conectar. Verifique a internet e a chave do Gemini."); ws.close(); }, 15000);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ setup: {
+        model: LIVE_MODEL,
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vozAtual } } }
+        },
+        systemInstruction: { parts: [{ text: sistema() }] },
+        outputAudioTranscription: {},
+        tools: FERRAMENTAS
+      }}));
+    };
+    ws.onmessage = async (event) => {
+      let msg;
+      try { msg = JSON.parse(event.data); } catch { return; }
+      if (msg.setupComplete) {
+        pronto = true; clearTimeout(timer); resolve(ws); return;
+      }
+      if (msg.setupError) { falhar("Gemini Live: " + JSON.stringify(msg.setupError).slice(0, 220)); return; }
+      const calls = msg.toolCall?.functionCalls || [];
+      if (calls.length) {
+        liveToolBusy = true;
+        const functionResponses = [];
+        for (const call of calls) {
+          let result;
+          try { result = await executar(call.name, call.args || {}); }
+          catch (e) { result = { erro: String(e.message || e) }; }
+          functionResponses.push({ id: call.id, name: call.name, response: result });
+        }
+        if (liveSocket === ws && ws.readyState === WebSocket.OPEN) {
+          liveToolBusy = false;
+          ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+        }
+        return;
+      }
+      const sc = msg.serverContent;
+      if (!sc) return;
+      if (sc.interrupted) nextAudioTime = audioCtx ? audioCtx.currentTime : 0;
+      const transcript = sc.outputTranscription?.text || "";
+      if (transcript && livePending) livePending.text += transcript;
+      for (const part of (sc.modelTurn?.parts || [])) {
+        const data = part.inlineData?.data;
+        if (data && String(part.inlineData.mimeType || "").includes("audio")) tocarAudioGemini(data);
+        if (part.text && livePending) livePending.text += part.text;
+      }
+      if (sc.turnComplete && livePending && !liveToolBusy) {
+        const p = livePending; livePending = null;
+        p.resolve((p.text || "").trim());
+      }
+    };
+    ws.onerror = () => falhar("Não foi possível conectar ao Gemini Live. Confira a chave e a conexão.");
+    ws.onclose = (event) => {
+      if (!pronto) falhar("Gemini Live recusou a conexão (código " + event.code + ").");
+      if (liveSocket === ws) { liveSocket = null; liveReady = null; }
+      if (livePending) { const p = livePending; livePending = null; p.reject(new Error("A conexão com o Gemini foi encerrada.")); }
+    };
+  });
+  return liveReady;
+}
 async function conversar(texto) {
   historico.push({ role: "user", parts: [{ text: texto }] });
   gravarTurno("usuario", texto);
-  for (let volta = 0; volta < 5; volta++) {
-    const res = await gemini(historico);
-    const content = res.candidates?.[0]?.content;
-    if (!content || !content.parts) throw new Error("resposta vazia do Gemini");
-    historico.push(content);   // como veio (inclui assinaturas de raciocínio)
-    const chamadas = content.parts.filter((p) => p.functionCall);
-    if (!chamadas.length) {
-      const resp = content.parts.map((p) => p.text || "").join("").trim();
-      gravarTurno("jarvis", resp);
-      return resp;
-    }
-    const respostas = [];
-    for (const p of chamadas) {
-      let r;
-      try { r = await executar(p.functionCall.name, p.functionCall.args || {}); }
-      catch (e) { r = { erro: String(e.message || e) }; }
-      respostas.push({ functionResponse: { name: p.functionCall.name, response: r } });
-    }
-    historico.push({ role: "user", parts: respostas });
-  }
-  return "Feito.";
+  await abrirLive();
+  if (!liveSocket || liveSocket.readyState !== WebSocket.OPEN) throw new Error("A conexão com o Gemini Live caiu. Envie novamente.");
+  const resposta = new Promise((resolve, reject) => { livePending = { resolve, reject, text: "" }; });
+  liveSocket.send(JSON.stringify({ clientContent: {
+    turns: [{ role: "user", parts: [{ text: texto }] }],
+    turnComplete: true
+  }}));
+  const resp = await resposta;
+  historico.push({ role: "model", parts: [{ text: resp }] });
+  gravarTurno("jarvis", resp);
+  return resp || "Não consegui obter a transcrição da resposta. Tente novamente.";
 }
 
 // ── Tela ────────────────────────────────────────────────────────────────────
@@ -485,7 +577,7 @@ async function enviar(texto) {
     if (!nuvem.ok) await carregarNuvem();
     const resp = await conversar(texto);
     espera.remove(); bolha("j", resp, horaAgora()); guardarTela("j", resp);
-    falar(resp);
+    // O próprio Gemini Live já enviou a resposta em áudio com a voz escolhida.
   } catch (e) {
     espera.remove(); bolha("s", "Erro: " + (e.message || e));
     historico = historico.filter((m) => m.role !== "model" || m.parts?.length); // não deixa lixo
@@ -549,24 +641,16 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
 function ajustarAltura() { const t = $("entrada"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
 $("entrada").addEventListener("input", ajustarAltura);
 $("entrada").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !IOS && matchMedia("(pointer:fine)").matches) { e.preventDefault(); enviar($("entrada").value); } });
-$("btnEnviar").onclick = () => enviar($("entrada").value);
+$("btnEnviar").onclick = () => { ativarAudio(); enviar($("entrada").value); };
 
 // ── Voz ─────────────────────────────────────────────────────────────────────
 let vozLigada = LS.get("jarvis_voz", true);
-function falar(texto) {
-  if (!vozLigada || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(texto); u.lang = "pt-BR"; u.rate = 1.05;
-  const v = speechSynthesis.getVoices().filter((x) => /^pt(-|_)BR/i.test(x.lang));
-  u.voice = v.find((x) => /male|masculin|daniel|antonio/i.test(x.name)) || v[0] || null;
-  speechSynthesis.speak(u);
-}
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 $("btnMic").onclick = () => {
   if (!SR) { bolha("s", "Este navegador não tem reconhecimento de voz. Use o microfone do teclado."); return; }
   if (rec) { rec.stop(); return; }
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  ativarAudio();
   rec = new SR(); rec.lang = "pt-BR"; rec.interimResults = true; rec.continuous = false;
   let final = "";
   rec.onresult = (e) => {
@@ -601,13 +685,22 @@ document.addEventListener("visibilitychange", () => {
 function pintarSwitches() { $("swVoz").classList.toggle("on", vozLigada); $("swAviso").classList.toggle("on", avisoLigado); }
 $("abrirAjustes").onclick = () => {
   pintarSwitches();
-  $("ajustesInfo").textContent = `Nuvem: ${CFG.u.replace(/^https?:\/\//, "")} · modelo ${modeloOk}`;
+  $("ajustesInfo").textContent = "Nuvem: " + CFG.u.replace(/^https?:\/\//, "") + " · Gemini Live · voz " + vozAtual;
+  $("selVoz").value = vozAtual;
   if (STANDALONE) { $("btnInstalar").textContent = "Instalado"; $("btnInstalar").disabled = true; $("instalarTxt").textContent = "O JARVIS já está na sua tela inicial."; }
   else if (IOS) $("instalarTxt").textContent = "No Safari: botão Compartilhar → “Adicionar à Tela de Início”.";
   $("ajustes").classList.remove("hidden");
 };
 $("fecharAjustes").onclick = () => $("ajustes").classList.add("hidden");
 $("swVoz").onclick = () => { vozLigada = !vozLigada; LS.set("jarvis_voz", vozLigada); pintarSwitches(); };
+$("selVoz").onchange = () => {
+  const nova = $("selVoz").value;
+  if (!VOZES_JARVIS.includes(nova) || nova === vozAtual) return;
+  vozAtual = nova; LS.set("jarvis_voice_name", vozAtual);
+  if (liveSocket) liveSocket.close();
+  liveSocket = null; liveReady = null;
+  $("ajustesInfo").textContent = "Voz alterada para " + vozAtual + ". Será usada na próxima resposta.";
+};
 $("swAviso").onclick = async () => {
   if (!avisoLigado) {
     if (!("Notification" in window)) { alert(IOS ? "No iPhone o aviso só funciona com o JARVIS instalado na tela de início (iOS 16.4 ou mais novo)." : "Este navegador não permite notificações."); return; }
