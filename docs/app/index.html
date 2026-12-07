@@ -473,21 +473,8 @@ function abrirLive() {
     let pronto = false;
     let fase = "handshake";
     let timer;
-    // Confere chave e acesso ao modelo via REST antes de abrir o WebSocket.
-    // Isso separa erro de chave/permissão de erro no protocolo Live.
-    try {
-      const modelId = LIVE_MODEL.startsWith("models/") ? LIVE_MODEL.slice(7) : LIVE_MODEL;
-      const check = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId) + "?key=" + encodeURIComponent(CFG.g));
-      if (!check.ok) {
-        let detail = "";
-        try { const body = await check.json(); detail = body.error?.message || JSON.stringify(body.error || body); } catch {}
-        throw new Error("Verificação Gemini HTTP " + check.status + ": " + (detail || "chave ou acesso ao modelo não autorizado").slice(0, 260));
-      }
-    } catch (e) {
-      liveReady = null;
-      reject(new Error(e.message || "Não foi possível verificar o acesso à API Gemini."));
-      return;
-    }
+    // Abre diretamente o canal Live. O próprio handshake/setup informa
+    // erros de chave, modelo ou permissão; a consulta REST extra só atrasava.
     const url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(CFG.g);
     const ws = new WebSocket(url);
     liveSocket = ws;
@@ -560,6 +547,10 @@ function abrirLive() {
         if (data && String(part.inlineData.mimeType || "").includes("audio")) tocarAudioGemini(data);
         if (part.text && livePending) livePending.text += part.text;
       }
+      // Atualiza a bolha enquanto a transcrição chega, sem esperar turnComplete.
+      if (livePending && livePending.onText && livePending.text) {
+        try { livePending.onText(livePending.text); } catch (e) { console.warn("texto parcial", e); }
+      }
       if (sc.turnComplete && livePending && !liveToolBusy) {
         const p = livePending; livePending = null;
         p.resolve((p.text || "").trim());
@@ -577,12 +568,12 @@ function abrirLive() {
   });
   return liveReady;
 }
-async function conversar(texto) {
+async function conversar(texto, onTextoParcial) {
   historico.push({ role: "user", parts: [{ text: texto }] });
   gravarTurno("usuario", texto);
   await abrirLive();
   if (!liveSocket || liveSocket.readyState !== WebSocket.OPEN) throw new Error("A conexão com o Gemini Live caiu. Envie novamente.");
-  const resposta = new Promise((resolve, reject) => { livePending = { resolve, reject, text: "" }; });
+  const resposta = new Promise((resolve, reject) => { livePending = { resolve, reject, text: "", onText: onTextoParcial }; });
   liveSocket.send(JSON.stringify({ clientContent: {
     turns: [{ role: "user", parts: [{ text: texto }] }],
     turnComplete: true
@@ -620,8 +611,9 @@ async function enviar(texto) {
   document.body.classList.add("pensando");
   const espera = bolha("j", "…");
   try {
-    if (!nuvem.ok) await carregarNuvem();
-    const resp = await conversar(texto);
+    // A conversa não espera o Supabase: a nuvem sincroniza em paralelo.
+    if (!nuvem.ok) carregarNuvem().catch((e) => console.warn("Sincronização em segundo plano", e));
+    const resp = await conversar(texto, (parcial) => { espera.textContent = parcial || "…"; });
     espera.remove(); bolha("j", resp, horaAgora()); guardarTela("j", resp);
     // O próprio Gemini Live já enviou a resposta em áudio com a voz escolhida.
   } catch (e) {
