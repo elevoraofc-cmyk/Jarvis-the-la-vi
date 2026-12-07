@@ -462,6 +462,7 @@ function abrirLive() {
   if (liveReady) return liveReady;
   liveReady = new Promise((resolve, reject) => {
     let pronto = false;
+    let fase = "handshake";
     let timer;
     const url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(CFG.g);
     const ws = new WebSocket(url);
@@ -472,8 +473,18 @@ function abrirLive() {
       reject(new Error(msg));
       try { ws.close(); } catch {}
     };
-    timer = setTimeout(() => { falhar("O Gemini Live demorou para conectar. Verifique a internet e a chave do Gemini."); ws.close(); }, 15000);
+    timer = setTimeout(() => {
+      const msg = fase === "handshake"
+        ? "O celular não conseguiu abrir a conexão segura com o Gemini Live. O bloqueio aconteceu antes da sessão começar."
+        : "A conexão abriu, mas o Gemini não concluiu a configuração da sessão em 25 segundos. Confira a chave, o modelo e as permissões da API.";
+      falhar(msg);
+    }, 25000);
     ws.onopen = () => {
+      fase = "setup";
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        falhar("A conexão abriu, mas o Gemini não concluiu a configuração da sessão. Verifique a chave e as permissões da API.");
+      }, 25000);
       ws.send(JSON.stringify({ setup: {
         model: LIVE_MODEL,
         generationConfig: {
@@ -523,9 +534,11 @@ function abrirLive() {
         p.resolve((p.text || "").trim());
       }
     };
-    ws.onerror = () => falhar("Não foi possível conectar ao Gemini Live. Confira a chave e a conexão.");
+    ws.onerror = () => {
+      if (!pronto) falhar("Falha na conexão WebSocket com o Gemini Live. O navegador não recebeu uma conexão válida.");
+    };
     ws.onclose = (event) => {
-      if (!pronto) falhar("Gemini Live recusou a conexão (código " + event.code + ").");
+      if (!pronto) falhar("Gemini Live encerrou a conexão antes de iniciar (código " + event.code + (event.reason ? ", motivo: " + event.reason : "") + ").");
       liveToolBusy = false;
       if (liveSocket === ws) { liveSocket = null; liveReady = null; }
       if (livePending) { const p = livePending; livePending = null; p.reject(new Error("A conexão com o Gemini foi encerrada.")); }
