@@ -242,10 +242,19 @@ function sbHeaders(extra) {
   return Object.assign(h, extra || {});
 }
 async function sb(caminho, opt = {}) {
-  const r = await fetch(CFG.u + "/rest/v1/" + caminho, {
-    method: opt.method || "GET", headers: sbHeaders(opt.headers),
-    body: opt.body ? JSON.stringify(opt.body) : undefined,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  let r;
+  try {
+    r = await fetch(CFG.u + "/rest/v1/" + caminho, {
+      method: opt.method || "GET", headers: sbHeaders(opt.headers),
+      body: opt.body ? JSON.stringify(opt.body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (e) {
+    if (e.name === "AbortError") throw new Error("nuvem timeout (12s)");
+    throw e;
+  } finally { clearTimeout(timer); }
   if (!r.ok) throw new Error("nuvem HTTP " + r.status + " " + (await r.text()).slice(0, 120));
   const t = await r.text();
   return t ? JSON.parse(t) : null;
@@ -467,7 +476,7 @@ function abrirLive() {
     // Confere chave e acesso ao modelo via REST antes de abrir o WebSocket.
     // Isso separa erro de chave/permissão de erro no protocolo Live.
     try {
-      const modelId = LIVE_MODEL.replace(/^models\\//, "");
+      const modelId = LIVE_MODEL.startsWith("models/") ? LIVE_MODEL.slice(7) : LIVE_MODEL;
       const check = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelId) + "?key=" + encodeURIComponent(CFG.g));
       if (!check.ok) {
         let detail = "";
@@ -769,8 +778,16 @@ function iniciar() {
   $("nome").textContent = (CFG.n || "JARVIS").toUpperCase();
   document.title = CFG.n || "JARVIS";
   desenharConversa();
-  carregarNuvem().then(() => abrirLive().then(() => estado("Gemini Live pronto", "ok")).catch((e) => { estado("Gemini Live aguardando", "warn"); console.warn(e); }));
-  setInterval(() => { if (document.visibilityState === "visible") carregarNuvem(); }, 60000);
+  // Nuvem e Gemini iniciam em paralelo: uma consulta lenta ao Supabase
+  // nunca pode bloquear a tela nem impedir a conexão de voz.
+  estado("conectando ao Gemini…", "warn");
+  carregarNuvem().catch((e) => console.warn("Sincronização inicial", e));
+  abrirLive()
+    .then(() => estado("Gemini Live pronto", "ok"))
+    .catch((e) => { estado("Gemini Live aguardando", "warn"); console.warn("Gemini Live", e); });
+  setInterval(() => {
+    if (document.visibilityState === "visible") carregarNuvem().catch((e) => console.warn("Sincronização", e));
+  }, 60000);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 iniciar();
