@@ -473,6 +473,7 @@ function abrirLive() {
     let pronto = false;
     let fase = "handshake";
     let timer;
+    let ultimoEventoServidor = "";
     // Abre diretamente o canal Live. O próprio handshake/setup informa
     // erros de chave, modelo ou permissão; a consulta REST extra só atrasava.
     const url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(CFG.g);
@@ -494,7 +495,8 @@ function abrirLive() {
       fase = "setup";
       clearTimeout(timer);
       timer = setTimeout(() => {
-        falhar("A conexão WebSocket abriu, mas o Gemini não confirmou o setup do modelo " + LIVE_MODEL + ". Nenhum erro detalhado foi enviado pelo servidor. Confira a chave Gemini e o acesso ao modelo.");
+        const detalhe = ultimoEventoServidor ? " Último retorno do servidor: " + ultimoEventoServidor : " O servidor não enviou nenhum frame de confirmação.";
+        falhar("O WebSocket abriu, mas o Gemini não concluiu o setup de " + LIVE_MODEL + " em 25 segundos." + detalhe + " Verifique se a chave pertence ao projeto correto e se esse projeto tem acesso ao Gemini Live.");
       }, 25000);
       ws.send(JSON.stringify({ setup: {
         model: LIVE_MODEL,
@@ -508,10 +510,21 @@ function abrirLive() {
       }}));
     };
     ws.onmessage = async (event) => {
-      let msg;
-      try { msg = JSON.parse(event.data); } catch { return; }
-      // O Gemini pode devolver erros de protocolo como { error: {...} }.
-      // Antes, esses frames eram ignorados e viravam apenas um timeout genérico.
+      let msg, bruto;
+      try {
+        bruto = typeof event.data === "string" ? event.data
+          : event.data instanceof Blob ? await event.data.text()
+          : event.data instanceof ArrayBuffer ? new TextDecoder().decode(event.data)
+          : String(event.data);
+        msg = JSON.parse(bruto);
+        ultimoEventoServidor = Object.keys(msg).slice(0, 6).join(", ") || "frame JSON vazio";
+      } catch (e) {
+        ultimoEventoServidor = "resposta não JSON (" + String(e.message || e).slice(0, 100) + ")";
+        console.warn("Gemini Live: frame não reconhecido", event.data);
+        return;
+      }
+      // Preserva o erro original enviado pelo Google para não mascarar
+      // falhas de chave, permissão, modelo ou configuração.
       if (msg.error) {
         const e = msg.error;
         falhar("Gemini Live (" + (e.code || "erro") + "): " + (e.message || e.status || JSON.stringify(e)).slice(0, 320));
@@ -560,7 +573,7 @@ function abrirLive() {
       if (!pronto) falhar("Falha na conexão WebSocket com o Gemini Live. O navegador não recebeu uma conexão válida.");
     };
     ws.onclose = (event) => {
-      if (!pronto) falhar("Gemini Live encerrou a conexão antes de iniciar (código " + event.code + (event.reason ? ", motivo: " + event.reason : "") + ").");
+      if (!pronto) falhar("Gemini Live encerrou a conexão antes de concluir o setup (código " + event.code + (event.reason ? ", motivo: " + event.reason : "") + "). Último retorno: " + (ultimoEventoServidor || "nenhum frame recebido") + ".");
       liveToolBusy = false;
       if (liveSocket === ws) { liveSocket = null; liveReady = null; }
       if (livePending) { const p = livePending; livePending = null; p.reject(new Error("A conexão com o Gemini foi encerrada.")); }
