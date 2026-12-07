@@ -733,7 +733,8 @@ function iniciar() {
   $("setup").classList.add("hidden");
   $("nome").textContent = (CFG.n || "JARVIS").toUpperCase();
   document.title = CFG.n || "JARVIS";
-  desenharConversa(); carregarNuvem();
+  desenharConversa();
+  carregarNuvem().then(() => abrirLive().then(() => estado("Gemini Live pronto", "ok")).catch((e) => { estado("Gemini Live aguardando", "warn"); console.warn(e); }));
   setInterval(() => { if (document.visibilityState === "visible") carregarNuvem(); }, 60000);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
