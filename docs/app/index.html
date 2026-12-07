@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>JARVIS</title>
+<meta name="theme-color" content="#07090f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JARVIS">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{
+    --bg:#07090f; --panel:#0c111b; --panel2:#111827; --line:#1b2a3d;
+    --pri:#00d4ff; --pri-dim:#0b6f87; --text:#dde3ed; --dim:#6b7a90;
+    --ok:#22c55e; --warn:#f59e0b; --err:#f87171;
+    --top:env(safe-area-inset-top,0px); --bot:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+  body{display:flex;flex-direction:column;height:100dvh}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .hidden{display:none!important}
+
+  header{padding:calc(var(--top) + 10px) 16px 10px;display:flex;align-items:center;gap:12px;
+    border-bottom:1px solid var(--line);background:linear-gradient(#0a0f19,var(--bg))}
+  .reactor{width:38px;height:38px;border-radius:50%;flex:none;position:relative;
+    border:2px solid var(--pri);box-shadow:0 0 14px rgba(0,212,255,.45),inset 0 0 10px rgba(0,212,255,.35)}
+  .reactor::after{content:"";position:absolute;inset:11px;border-radius:50%;background:#bff4ff;
+    box-shadow:0 0 12px var(--pri)}
+  body.pensando .reactor{animation:pulso 1s ease-in-out infinite}
+  body.ouvindo .reactor{border-color:var(--ok);box-shadow:0 0 18px rgba(34,197,94,.6)}
+  @keyframes pulso{50%{box-shadow:0 0 26px rgba(0,212,255,.9),inset 0 0 14px rgba(0,212,255,.6)}}
+  .titulo{flex:1;min-width:0}
+  .titulo b{display:block;letter-spacing:.18em;font-size:15px;color:var(--pri)}
+  .titulo small{color:var(--dim);font-size:12px;display:flex;align-items:center;gap:6px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+  .dot.ok{background:var(--ok)} .dot.err{background:var(--err)} .dot.warn{background:var(--warn)}
+  .icon-btn{background:none;border:1px solid var(--line);border-radius:10px;width:38px;height:38px;
+    display:grid;place-items:center;color:var(--dim)}
+
+  nav{display:flex;border-bottom:1px solid var(--line)}
+  nav button{flex:1;background:none;border:0;padding:10px 0;color:var(--dim);font-size:13px;
+    letter-spacing:.08em;border-bottom:2px solid transparent}
+  nav button.on{color:var(--pri);border-bottom-color:var(--pri)}
+
+  main{flex:1;overflow-y:auto;padding:14px 14px 8px;-webkit-overflow-scrolling:touch}
+  .msg{max-width:86%;padding:9px 12px;border-radius:14px;margin:0 0 8px;white-space:pre-wrap;word-wrap:break-word}
+  .msg.u{margin-left:auto;background:#0d3a4a;border-bottom-right-radius:4px}
+  .msg.j{background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
+  .msg.s{max-width:100%;text-align:center;color:var(--dim);font-size:12px;background:none;padding:2px}
+  .msg .hora{display:block;font-size:10px;color:var(--dim);margin-top:3px}
+  .msg.u .hora{text-align:right}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .card h3{margin:0 0 8px;font-size:12px;letter-spacing:.14em;color:var(--pri);font-weight:600}
+  .item{padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+  .item:first-of-type{border-top:0}
+  .item small{color:var(--dim)}
+  .pend{color:var(--warn);font-size:11px}
+  .vazio{color:var(--dim);font-size:13px}
+
+  footer{padding:8px 10px calc(var(--bot) + 8px);border-top:1px solid var(--line);
+    display:flex;gap:8px;align-items:flex-end;background:var(--bg)}
+  textarea{flex:1;resize:none;max-height:120px;min-height:42px;background:var(--panel2);color:var(--text);
+    border:1px solid var(--line);border-radius:21px;padding:10px 14px;font:inherit;outline:none}
+  textarea:focus{border-color:var(--pri-dim)}
+  .round{width:42px;height:42px;border-radius:50%;border:0;flex:none;display:grid;place-items:center;
+    background:var(--pri);color:#001018}
+  .round.mic{background:var(--panel2);border:1px solid var(--line);color:var(--pri)}
+  body.ouvindo .round.mic{background:var(--ok);color:#001;border-color:var(--ok)}
+  svg{width:20px;height:20px}
+
+  #setup,#ajustes{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;
+    padding:calc(var(--top) + 24px) 20px calc(var(--bot) + 24px)}
+  #setup h1{color:var(--pri);letter-spacing:.2em;font-size:20px;margin:16px 0 6px}
+  #setup p,#ajustes p{color:var(--dim);font-size:14px}
+  .passo{display:flex;gap:10px;margin:12px 0;font-size:14px}
+  .passo b{color:var(--pri);flex:none}
+  .campo{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:10px;padding:10px;font:13px monospace;min-height:80px}
+  .btn{display:block;width:100%;padding:12px;border-radius:10px;border:1px solid var(--pri-dim);
+    background:#06222b;color:var(--pri);font-weight:600;margin-top:10px;letter-spacing:.05em}
+  .btn.sec{background:none;border-color:var(--line);color:var(--dim)}
+  .linha{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .linha span small{display:block;color:var(--dim);font-size:12px}
+  .switch{width:46px;height:26px;border-radius:13px;background:var(--line);border:0;position:relative;flex:none}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#9aa6b8;transition:.15s}
+  .switch.on{background:var(--pri-dim)} .switch.on::after{left:23px;background:var(--pri)}
+  .aviso{background:#1d1606;border:1px solid #4a3a0e;color:#f5d48a;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
+</style>
+</head>
+<body>
+
+<!-- ── Pareamento ───────────────────────────────────────────────────────── -->
+<section id="setup" class="hidden">
+  <div class="reactor" style="width:64px;height:64px"></div>
+  <h1>JARVIS</h1>
+  <p>Este app usa a mesma memória e agenda do JARVIS do seu PC. Para ligar os dois:</p>
+  <div class="passo"><b>1.</b><span>No PC, abra o JARVIS e toque em <b style="color:var(--text)">Acesso Remoto</b>.</span></div>
+  <div class="passo"><b>2.</b><span>Aponte a câmera do celular para o QR code e abra o link.</span></div>
+  <div class="passo"><b>3.</b><span>Pronto. Depois disso o celular funciona sozinho, com o PC desligado, em qualquer rede.</span></div>
+  <div id="setupIos" class="aviso hidden">
+    No iPhone o app da tela inicial guarda os dados separado do Safari. Se ele abriu nesta tela,
+    toque em <b>Colar código</b> — o código foi copiado quando você abriu o link do QR.
+  </div>
+  <p style="margin-top:22px">Ou cole aqui o código de pareamento:</p>
+  <textarea id="codigo" class="campo" placeholder="Código ou link do QR code"></textarea>
+  <button class="btn" id="btnColar">Colar código</button>
+  <button class="btn sec" id="btnParear">Conectar</button>
+  <p id="setupErro" style="color:var(--err)"></p>
+</section>
+
+<!-- ── Ajustes ──────────────────────────────────────────────────────────── -->
+<section id="ajustes" class="hidden">
+  <button class="icon-btn" id="fecharAjustes" aria-label="Voltar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <h2 style="color:var(--pri);letter-spacing:.15em;font-size:16px">AJUSTES</h2>
+  <div class="linha"><span>Responder com voz<small>O JARVIS fala as respostas em voz alta</small></span>
+    <button class="switch" id="swVoz"></button></div>
+  <div class="linha"><span>Aviso fixo em segundo plano<small>Mostra o JARVIS nas notificações enquanto o app está minimizado. Tocar nele volta para cá.</small></span>
+    <button class="switch" id="swAviso"></button></div>
+  <div class="linha"><span>Instalar na tela inicial<small id="instalarTxt">Abra o menu do navegador e escolha “Adicionar à tela inicial”.</small></span>
+    <button class="icon-btn" id="btnInstalar" style="width:auto;padding:0 12px;color:var(--pri)">Instalar</button></div>
+  <div class="linha"><span>Copiar código de pareamento<small>Para conectar outro aparelho ou o app do iPhone</small></span>
+    <button class="icon-btn" id="btnCopiar" style="width:auto;padding:0 12px">Copiar</button></div>
+  <div class="linha"><span>Desconectar este celular<small>Apaga as chaves só deste aparelho</small></span>
+    <button class="icon-btn" id="btnSair" style="width:auto;padding:0 12px;color:var(--err)">Sair</button></div>
+  <p id="ajustesInfo" style="margin-top:18px;font-size:12px"></p>
+</section>
+
+<header>
+  <div class="reactor"></div>
+  <div class="titulo">
+    <b id="nome">JARVIS</b>
+    <small><span class="dot" id="dot"></span><span id="estado">conectando…</span></small>
+  </div>
+  <button class="icon-btn" id="abrirAjustes" aria-label="Ajustes">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+
+<nav>
+  <button data-aba="conversa" class="on">CONVERSA</button>
+  <button data-aba="agenda">AGENDA</button>
+  <button data-aba="memoria">MEMÓRIA</button>
+</nav>
+
+<main id="conversa"></main>
+<main id="agenda" class="hidden"></main>
+<main id="memoria" class="hidden"></main>
+
+<footer id="rodape">
+  <button class="round mic" id="btnMic" aria-label="Falar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
+  </button>
+  <textarea id="entrada" rows="1" placeholder="Fale com o JARVIS…"></textarea>
+  <button class="round" id="btnEnviar" aria-label="Enviar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>
+  </button>
+</footer>
+
+<script>
+"use strict";
+/* ═══════════════════════════════════════════════════════════════════════════
+   JARVIS no celular.
+   Não depende do PC: conversa direto com o Gemini e guarda tudo na mesma
+   nuvem (Supabase) que o JARVIS do PC usa. O que você pede aqui vira um
+   "pedido" na nuvem; o PC aplica na memória/agenda dele quando abrir.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const $ = (id) => document.getElementById(id);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+let CFG = LS.get("jarvis_cfg", null);       // {u, k, t, g, n, un}
+let historico = LS.get("jarvis_hist", []);  // conversa atual com o Gemini (curta)
+let nuvem = { fatos: {}, org: null, pend: [], recentes: [], ok: false };
+const SESSAO = "celular-" + new Date().toISOString().slice(0, 10).replace(/-/g, "");
+
+// ── Pareamento ──────────────────────────────────────────────────────────────
+function decodificar(txt) {
+  txt = (txt || "").trim();
+  const m = txt.match(/[#&?]c=([A-Za-z0-9_\-]+)/);
+  let b = m ? m[1] : txt.replace(/^c=/, "");
+  b = b.replace(/-/g, "+").replace(/_/g, "/");
+  while (b.length % 4) b += "=";
+  const json = decodeURIComponent(escape(atob(b)));
+  const d = JSON.parse(json);
+  if (!d.u || !d.k || !d.t || !d.g) throw new Error("código incompleto");
+  return d;
+}
+function codigoAtual() {
+  const s = unescape(encodeURIComponent(JSON.stringify(CFG)));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function parear(txt) {
+  CFG = decodificar(txt);
+  LS.set("jarvis_cfg", CFG);
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+(function lerQR() {
+  if (location.hash.startsWith("#c=")) {
+    const bruto = location.hash;
+    try {
+      parear(bruto);
+      // iPhone: o app da tela inicial não enxerga o que o Safari guardou.
+      // Deixa o código na área de transferência para colar lá.
+      if (IOS && !STANDALONE && navigator.clipboard) navigator.clipboard.writeText(bruto.slice(3)).catch(() => {});
+    } catch (e) { $("setupErro").textContent = "QR code inválido: " + e.message; }
+  }
+})();
+
+$("btnColar").onclick = async () => {
+  try { $("codigo").value = await navigator.clipboard.readText(); } catch {}
+  $("btnParear").click();
+};
+$("btnParear").onclick = () => {
+  try { parear($("codigo").value); iniciar(); }
+  catch (e) { $("setupErro").textContent = "Código inválido: " + e.message; }
+};
+
+// ── Supabase (REST) ─────────────────────────────────────────────────────────
+function sbHeaders(extra) {
+  const h = { apikey: CFG.k, "x-jarvis-token": CFG.t, "Content-Type": "application/json" };
+  if (!CFG.k.startsWith("sb_")) h.Authorization = "Bearer " + CFG.k;  // anon key antiga (JWT)
+  return Object.assign(h, extra || {});
+}
+async function sb(caminho, opt = {}) {
+  const r = await fetch(CFG.u + "/rest/v1/" + caminho, {
+    method: opt.method || "GET", headers: sbHeaders(opt.headers),
+    body: opt.body ? JSON.stringify(opt.body) : undefined,
+  });
+  if (!r.ok) throw new Error("nuvem HTTP " + r.status + " " + (await r.text()).slice(0, 120));
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+function estado(txt, tipo) { $("estado").textContent = txt; $("dot").className = "dot " + (tipo || ""); }
+
+async function carregarNuvem() {
+  try {
+    const [kv, pend, rec] = await Promise.all([
+      sb("jarvis_kv?select=chave,valor,atualizado&chave=in.(fatos,organizer)"),
+      sb("jarvis_fila?select=id,op,criado&aplicado=eq.false&order=criado.asc&limit=100"),
+      sb("jarvis_turnos?select=ts,quem,texto,sessao&quem=in.(usuario,jarvis)&order=ts.desc&limit=24"),
+    ]);
+    for (const row of kv || []) {
+      try {
+        if (row.chave === "fatos") nuvem.fatos = JSON.parse(row.valor || "{}");
+        if (row.chave === "organizer") { nuvem.org = JSON.parse(row.valor || "{}"); nuvem.orgEm = row.atualizado; }
+      } catch {}
+    }
+    nuvem.pend = (pend || []).map((p) => ({ ...p, op: typeof p.op === "string" ? JSON.parse(p.op) : p.op }));
+    nuvem.recentes = (rec || []).reverse();
+    nuvem.ok = true;
+    LS.set("jarvis_cache", nuvem);
+    estado(nuvem.pend.length ? `sincronizado · ${nuvem.pend.length} aguardando o PC` : "sincronizado com o PC", "ok");
+  } catch (e) {
+    const c = LS.get("jarvis_cache", null);
+    if (c) Object.assign(nuvem, c);
+    const msg = String(e.message || e);
+    if (/HTTP 401|HTTP 403|42501|permission/i.test(msg)) estado("sem permissão na nuvem — gere um QR novo no PC", "err");
+    else estado(navigator.onLine ? "nuvem indisponível" : "sem internet", "warn");
+    console.warn(e);
+  }
+  desenharAgenda(); desenharMemoria();
+}
+
+async function gravarTurno(quem, texto) {
+  const ts = new Date();
+  const local = new Date(ts.getTime() - ts.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  const uid = SESSAO + "-" + ts.getTime() + "-" + Math.random().toString(36).slice(2, 8);
+  try {
+    await sb("jarvis_turnos", { method: "POST", headers: { Prefer: "return=minimal" },
+      body: [{ uid, ts: local, quem, texto: texto.slice(0, 4000), sessao: SESSAO }] });
+  } catch (e) { console.warn("turno", e); }
+}
+async function pedir(op) {
+  await sb("jarvis_fila", { method: "POST", headers: { Prefer: "return=minimal" }, body: [{ op }] });
+  nuvem.pend.push({ op, criado: new Date().toISOString() });
+  desenharAgenda(); desenharMemoria();
+}
+
+// ── Contexto para o Gemini ──────────────────────────────────────────────────
+const CATS = { identity: "Identidade", preferences: "Preferências", projects: "Projetos",
+  relationships: "Pessoas", wishes: "Desejos", notes: "Anotações" };
+function val(e) { return e && typeof e === "object" ? (e.value ?? "") : (e ?? ""); }
+function hojeISO(d = new Date()) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function descreverOp(op) {
+  if (op.tipo === "lembrar") return `lembrar ${op.chave}: ${op.valor}`;
+  if (op.tipo === "esquecer") return `esquecer ${op.chave}`;
+  if (op.tipo === "organizer") {
+    const p = op.params || {};
+    const ACOES = { add_event: "Marcar", move_event: "Mudar", remove_event: "Desmarcar", add_task: "Nova tarefa",
+      complete_task: "Concluir", reopen_task: "Reabrir", remove_task: "Apagar tarefa", add_item: "Adicionar à lista",
+      check_item: "Riscar da lista", remove_item: "Tirar da lista", clear_list: "Esvaziar lista", add_note: "Anotar", remove_note: "Apagar nota" };
+    const data = p.date ? dataBonita(p.date) : "";
+    return [ACOES[p.action] || p.action, p.title, p.list && `lista ${p.list}`, data, p.time].filter(Boolean).join(" · ");
+  }
+  return JSON.stringify(op);
+}
+function textoFatos() {
+  const out = [];
+  for (const [cat, itens] of Object.entries(nuvem.fatos || {})) {
+    if (!itens || typeof itens !== "object") continue;
+    const linhas = Object.entries(itens).map(([k, v]) => `- ${k}: ${String(val(v)).slice(0, 200)}`);
+    if (linhas.length) out.push(`${CATS[cat] || cat}:\n` + linhas.slice(0, 40).join("\n"));
+  }
+  return out.join("\n") || "(vazia)";
+}
+function textoAgenda() {
+  const o = nuvem.org || {}, hoje = hojeISO(), out = [];
+  const ev = (o.events || []).filter((e) => (e.date || "") >= hoje)
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 40);
+  out.push("Eventos: " + (ev.length ? "\n" + ev.map((e) => `- ${e.date} ${e.time || ""} ${e.title}${e.note ? " (" + e.note + ")" : ""}`).join("\n") : "nenhum"));
+  const tk = (o.tasks || []).filter((t) => !t.done).slice(0, 40);
+  out.push("Tarefas abertas: " + (tk.length ? "\n" + tk.map((t) => `- ${t.title}${t.date ? " até " + t.date + (t.time ? " " + t.time : "") : ""}${t.priority ? " [" + t.priority + "]" : ""}`).join("\n") : "nenhuma"));
+  const ls = Object.entries(o.lists || {});
+  if (ls.length) out.push("Listas:\n" + ls.map(([n, it]) => `- ${n}: ` + (it || []).map((i) => (i.done ? "✓" : "") + (i.title || i.text || i)).join(", ")).join("\n"));
+  const nt = (o.notes || []).slice(-15);
+  if (nt.length) out.push("Notas:\n" + nt.map((n) => "- " + (n.text || n.title || n)).join("\n"));
+  return out.join("\n");
+}
+function sistema() {
+  const nome = CFG.n || "JARVIS", agora = new Date();
+  const quando = agora.toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const pend = nuvem.pend.length ? nuvem.pend.map((p) => "- " + descreverOp(p.op)).join("\n") : "nenhum";
+  const rec = nuvem.recentes.slice(-16).map((t) => `${t.ts.slice(5, 16).replace("T", " ")} ${t.quem === "usuario" ? "Usuário" : "Você"}${String(t.sessao || "").startsWith("celular") ? " (celular)" : " (PC)"}: ${t.texto.slice(0, 160)}`).join("\n");
+  return `Você é ${nome}, o assistente pessoal${CFG.un ? " de " + CFG.un : ""}. Agora você está rodando no CELULAR dele, mas é exatamente o mesmo ${nome} do PC: mesma memória, mesma agenda, mesmas conversas. Nunca diga que é "outra versão" ou que "não tem acesso ao PC" — a memória e a agenda abaixo SÃO as suas.
+Responda em português do Brasil, curto e natural, como numa conversa falada (1 a 3 frases, sem markdown, sem listas longas, sem emojis).
+Agora é: ${quando} (data ISO ${hojeISO()}).
+
+Ferramentas:
+- salvar_memoria: sempre que o usuário pedir para lembrar/guardar algo, ou contar algo pessoal que valha lembrar.
+- agenda: para marcar, mudar ou remover eventos, tarefas, itens de lista e notas. Datas em ISO (AAAA-MM-DD) calculadas a partir de hoje; horas HH:MM 24h.
+- buscar_conversas: antes de dizer que não lembra de algo antigo.
+O que você salva aqui chega ao PC sozinho; quando o usuário abrir o computador, o ${nome} de lá já sabe e vai lembrar ele. Não fique explicando isso a não ser que perguntem.
+Você não controla o computador daqui (não abre programas, não mexe em arquivos do PC). Se pedirem isso, diga que dá para fazer quando ele estiver no PC.
+
+[MEMÓRIA]
+${textoFatos()}
+
+[AGENDA]
+${textoAgenda()}
+
+[PEDIDOS FEITOS PELO CELULAR AINDA NÃO APLICADOS NO PC — já valem, considere-os feitos]
+${pend}
+
+[ÚLTIMAS FALAS (PC e celular) — só contexto]
+${rec || "(nenhuma)"}`;
+}
+
+const FERRAMENTAS = [{ functionDeclarations: [
+  { name: "salvar_memoria", description: "Guarda um fato na memória permanente (a mesma do PC).",
+    parameters: { type: "OBJECT", properties: {
+      categoria: { type: "STRING", description: "identity | preferences | projects | relationships | wishes | notes" },
+      chave: { type: "STRING", description: "nome curto do fato, ex.: aniversario_mae" },
+      valor: { type: "STRING", description: "o que lembrar" } }, required: ["chave", "valor"] } },
+  { name: "esquecer_memoria", description: "Apaga um fato da memória.",
+    parameters: { type: "OBJECT", properties: { categoria: { type: "STRING" }, chave: { type: "STRING" } }, required: ["chave"] } },
+  { name: "agenda", description: "Muda a agenda/organizador (o mesmo do PC). Para LER a agenda use o bloco [AGENDA] do contexto, não esta ferramenta.",
+    parameters: { type: "OBJECT", properties: {
+      action: { type: "STRING", description: "add_event, move_event, remove_event, add_task, complete_task, reopen_task, remove_task, add_item, check_item, remove_item, clear_list, add_note, remove_note" },
+      title: { type: "STRING", description: "título do evento/tarefa/nota, ou o item da lista" },
+      date: { type: "STRING", description: "AAAA-MM-DD" }, time: { type: "STRING", description: "HH:MM" },
+      list: { type: "STRING", description: "nome da lista (padrão compras)" },
+      priority: { type: "STRING", description: "baixa | media | alta" },
+      remind_minutes: { type: "INTEGER", description: "evento: avisar quantos minutos antes (padrão 10)" },
+      note: { type: "STRING" }, new_title: { type: "STRING", description: "move_event: novo título" } },
+      required: ["action"] } },
+  { name: "buscar_conversas", description: "Procura em todas as conversas antigas (PC e celular).",
+    parameters: { type: "OBJECT", properties: { consulta: { type: "STRING" } }, required: ["consulta"] } },
+] }];
+
+async function executar(nome, a) {
+  if (nome === "salvar_memoria") {
+    const categoria = CATS[a.categoria] ? a.categoria : "notes";
+    await pedir({ tipo: "lembrar", categoria, chave: String(a.chave), valor: String(a.valor) });
+    (nuvem.fatos[categoria] = nuvem.fatos[categoria] || {})[a.chave] = { value: a.valor };
+    return { ok: true };
+  }
+  if (nome === "esquecer_memoria") {
+    await pedir({ tipo: "esquecer", categoria: a.categoria || "notes", chave: String(a.chave) });
+    return { ok: true };
+  }
+  if (nome === "agenda") {
+    const params = {}; for (const [k, v] of Object.entries(a || {})) if (v !== "" && v != null) params[k] = v;
+    await pedir({ tipo: "organizer", params });
+    return { ok: true, obs: "registrado; o PC aplica na agenda dele" };
+  }
+  if (nome === "buscar_conversas") {
+    const ws = String(a.consulta || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2).slice(0, 4);
+    if (!ws.length) return { resultados: [] };
+    const filtro = ws.map((w) => `texto.ilike.*${encodeURIComponent(w)}*`).join(",");
+    const rows = await sb(`jarvis_turnos?select=ts,quem,texto&or=(${filtro})&order=ts.desc&limit=12`);
+    return { resultados: (rows || []).map((r) => `[${r.ts.slice(0, 16).replace("T", " ")}] ${r.quem}: ${r.texto.slice(0, 300)}`) };
+  }
+  return { erro: "ferramenta desconhecida" };
+}
+
+// ── Gemini ──────────────────────────────────────────────────────────────────
+const MODELOS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+let modeloOk = LS.get("jarvis_modelo", MODELOS[0]);
+async function gemini(contents) {
+  const ordem = [modeloOk, ...MODELOS.filter((m) => m !== modeloOk)];
+  let ultimo;
+  for (const m of ordem) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": CFG.g },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema() }] }, contents, tools: FERRAMENTAS,
+        generationConfig: { temperature: 0.7, maxOutputTokens: 1024 } }),
+    });
+    if (r.ok) { if (m !== modeloOk) { modeloOk = m; LS.set("jarvis_modelo", m); } return r.json(); }
+    ultimo = `Gemini ${r.status}: ${(await r.text()).slice(0, 160)}`;
+    if (![404, 429, 500, 503].includes(r.status)) break;
+  }
+  throw new Error(ultimo);
+}
+
+async function conversar(texto) {
+  historico.push({ role: "user", parts: [{ text: texto }] });
+  gravarTurno("usuario", texto);
+  for (let volta = 0; volta < 5; volta++) {
+    const res = await gemini(historico);
+    const content = res.candidates?.[0]?.content;
+    if (!content || !content.parts) throw new Error("resposta vazia do Gemini");
+    historico.push(content);   // como veio (inclui assinaturas de raciocínio)
+    const chamadas = content.parts.filter((p) => p.functionCall);
+    if (!chamadas.length) {
+      const resp = content.parts.map((p) => p.text || "").join("").trim();
+      gravarTurno("jarvis", resp);
+      return resp;
+    }
+    const respostas = [];
+    for (const p of chamadas) {
+      let r;
+      try { r = await executar(p.functionCall.name, p.functionCall.args || {}); }
+      catch (e) { r = { erro: String(e.message || e) }; }
+      respostas.push({ functionResponse: { name: p.functionCall.name, response: r } });
+    }
+    historico.push({ role: "user", parts: respostas });
+  }
+  return "Feito.";
+}
+
+// ── Tela ────────────────────────────────────────────────────────────────────
+function bolha(cls, texto, quando) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls; d.textContent = texto;
+  if (quando) { const h = document.createElement("span"); h.className = "hora"; h.textContent = quando; d.appendChild(h); }
+  $("conversa").appendChild(d); $("conversa").scrollTop = 1e9; return d;
+}
+function horaAgora() { return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
+function desenharConversa() {
+  $("conversa").innerHTML = "";
+  const telas = LS.get("jarvis_tela", []);
+  if (!telas.length) bolha("s", `${CFG.n || "JARVIS"} conectado. Tudo que você pedir aqui fica na mesma memória do PC.`);
+  for (const t of telas) bolha(t.c, t.x, t.h);
+}
+function guardarTela(c, x) {
+  const telas = LS.get("jarvis_tela", []); telas.push({ c, x, h: horaAgora() });
+  LS.set("jarvis_tela", telas.slice(-80));
+}
+let ocupado = false;
+async function enviar(texto) {
+  texto = (texto || "").trim();
+  if (!texto || ocupado) return;
+  ocupado = true; $("entrada").value = ""; ajustarAltura();
+  bolha("u", texto, horaAgora()); guardarTela("u", texto);
+  document.body.classList.add("pensando");
+  const espera = bolha("j", "…");
+  try {
+    if (!nuvem.ok) await carregarNuvem();
+    const resp = await conversar(texto);
+    espera.remove(); bolha("j", resp, horaAgora()); guardarTela("j", resp);
+    falar(resp);
+  } catch (e) {
+    espera.remove(); bolha("s", "Erro: " + (e.message || e));
+    historico = historico.filter((m) => m.role !== "model" || m.parts?.length); // não deixa lixo
+  } finally {
+    historico = historico.slice(-30);
+    while (historico.length && (historico[0].role !== "user" || historico[0].parts?.[0]?.functionResponse)) historico.shift();
+    LS.set("jarvis_hist", historico);
+    document.body.classList.remove("pensando"); ocupado = false;
+  }
+}
+
+function item(html) { const d = document.createElement("div"); d.className = "item"; d.innerHTML = html; return d; }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function card(titulo, filhos, vazio) {
+  const c = document.createElement("div"); c.className = "card";
+  c.innerHTML = `<h3>${titulo}</h3>`;
+  if (filhos.length) filhos.forEach((f) => c.appendChild(f));
+  else c.insertAdjacentHTML("beforeend", `<div class="vazio">${vazio}</div>`);
+  return c;
+}
+function dataBonita(iso) {
+  try { return new Date(iso + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }); }
+  catch { return iso; }
+}
+function desenharAgenda() {
+  const el = $("agenda"); el.innerHTML = "";
+  const o = nuvem.org || {}, hoje = hojeISO();
+  const pend = nuvem.pend.filter((p) => p.op.tipo === "organizer");
+  if (pend.length) el.appendChild(card("PEDIDOS AGUARDANDO O PC", pend.map((p) =>
+    item(`${esc(descreverOp(p.op))}<br><span class="pend">⏳ já valem — entram na agenda do PC quando ele abrir</span>`)), ""));
+  const ev = (o.events || []).filter((e) => (e.date || "") >= hoje).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  el.appendChild(card("PRÓXIMOS EVENTOS", ev.slice(0, 50).map((e) =>
+    item(`<b>${esc(e.title)}</b><br><small>${esc(dataBonita(e.date))} · ${esc(e.time || "")}${e.note ? " · " + esc(e.note) : ""}</small>`)), "Nada marcado."));
+  const tk = (o.tasks || []).filter((t) => !t.done);
+  el.appendChild(card("TAREFAS", tk.map((t) =>
+    item(`${esc(t.title)}${t.date ? `<br><small>até ${esc(dataBonita(t.date))} ${esc(t.time || "")}</small>` : ""}`)), "Nenhuma tarefa aberta."));
+  for (const [nome, itens] of Object.entries(o.lists || {}))
+    el.appendChild(card("LISTA · " + esc(nome).toUpperCase(), (itens || []).map((i) =>
+      item((i.done ? "✓ <s>" : "") + esc(i.title || i.text || i) + (i.done ? "</s>" : ""))), "Vazia."));
+  if (nuvem.orgEm) el.insertAdjacentHTML("beforeend", `<p class="vazio" style="text-align:center">Agenda do PC de ${esc(nuvem.orgEm.replace("T", " ").slice(0, 16))}</p>`);
+}
+function desenharMemoria() {
+  const el = $("memoria"); el.innerHTML = "";
+  const pend = nuvem.pend.filter((p) => p.op.tipo !== "organizer");
+  if (pend.length) el.appendChild(card("AGUARDANDO O PC", pend.map((p) => item(esc(descreverOp(p.op)) + `<br><span class="pend">⏳ já vale aqui</span>`)), ""));
+  for (const [cat, itens] of Object.entries(nuvem.fatos || {})) {
+    if (!itens || typeof itens !== "object") continue;
+    const linhas = Object.entries(itens).map(([k, v]) => item(`<small>${esc(k.replace(/_/g, " "))}</small><br>${esc(val(v))}`));
+    if (linhas.length) el.appendChild(card((CATS[cat] || cat).toUpperCase(), linhas, ""));
+  }
+  if (!el.children.length) el.innerHTML = `<p class="vazio">A memória está vazia. Peça: “lembra que…”</p>`;
+}
+
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
+  for (const id of ["conversa", "agenda", "memoria"]) $(id).classList.toggle("hidden", id !== b.dataset.aba);
+  $("rodape").classList.toggle("hidden", b.dataset.aba !== "conversa");
+  if (b.dataset.aba !== "conversa") carregarNuvem();
+});
+
+function ajustarAltura() { const t = $("entrada"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+$("entrada").addEventListener("input", ajustarAltura);
+$("entrada").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !IOS && matchMedia("(pointer:fine)").matches) { e.preventDefault(); enviar($("entrada").value); } });
+$("btnEnviar").onclick = () => enviar($("entrada").value);
+
+// ── Voz ─────────────────────────────────────────────────────────────────────
+let vozLigada = LS.get("jarvis_voz", true);
+function falar(texto) {
+  if (!vozLigada || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(texto); u.lang = "pt-BR"; u.rate = 1.05;
+  const v = speechSynthesis.getVoices().filter((x) => /^pt(-|_)BR/i.test(x.lang));
+  u.voice = v.find((x) => /male|masculin|daniel|antonio/i.test(x.name)) || v[0] || null;
+  speechSynthesis.speak(u);
+}
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$("btnMic").onclick = () => {
+  if (!SR) { bolha("s", "Este navegador não tem reconhecimento de voz. Use o microfone do teclado."); return; }
+  if (rec) { rec.stop(); return; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  rec = new SR(); rec.lang = "pt-BR"; rec.interimResults = true; rec.continuous = false;
+  let final = "";
+  rec.onresult = (e) => {
+    let parcial = ""; final = "";
+    for (const r of e.results) (r.isFinal ? (final += r[0].transcript) : (parcial += r[0].transcript));
+    $("entrada").value = final || parcial; ajustarAltura();
+  };
+  rec.onerror = (e) => { if (e.error === "not-allowed") bolha("s", "Permita o microfone para falar com o JARVIS."); };
+  rec.onend = () => { document.body.classList.remove("ouvindo"); rec = null; if (final.trim()) enviar(final); };
+  document.body.classList.add("ouvindo"); rec.start();
+};
+
+// ── Aviso fixo (a "barrinha") ───────────────────────────────────────────────
+let avisoLigado = LS.get("jarvis_aviso", false);
+async function swReg() { try { return await navigator.serviceWorker?.ready; } catch { return null; } }
+async function mostrarAviso() {
+  const reg = await swReg(); if (!reg || Notification.permission !== "granted") return;
+  reg.showNotification(CFG?.n || "JARVIS", { tag: "jarvis-ativo", body: "Em segundo plano · toque para voltar",
+    icon: "icon-192.png", badge: "icon-192.png", silent: true, renotify: false, requireInteraction: true });
+}
+async function esconderAviso() {
+  const reg = await swReg(); if (!reg) return;
+  (await reg.getNotifications({ tag: "jarvis-ativo" })).forEach((n) => n.close());
+}
+document.addEventListener("visibilitychange", () => {
+  if (!CFG) return;
+  if (document.visibilityState === "hidden") { if (avisoLigado) mostrarAviso(); }
+  else { esconderAviso(); carregarNuvem(); }
+});
+
+// ── Ajustes ─────────────────────────────────────────────────────────────────
+function pintarSwitches() { $("swVoz").classList.toggle("on", vozLigada); $("swAviso").classList.toggle("on", avisoLigado); }
+$("abrirAjustes").onclick = () => {
+  pintarSwitches();
+  $("ajustesInfo").textContent = `Nuvem: ${CFG.u.replace(/^https?:\/\//, "")} · modelo ${modeloOk}`;
+  if (STANDALONE) { $("btnInstalar").textContent = "Instalado"; $("btnInstalar").disabled = true; $("instalarTxt").textContent = "O JARVIS já está na sua tela inicial."; }
+  else if (IOS) $("instalarTxt").textContent = "No Safari: botão Compartilhar → “Adicionar à Tela de Início”.";
+  $("ajustes").classList.remove("hidden");
+};
+$("fecharAjustes").onclick = () => $("ajustes").classList.add("hidden");
+$("swVoz").onclick = () => { vozLigada = !vozLigada; LS.set("jarvis_voz", vozLigada); pintarSwitches(); };
+$("swAviso").onclick = async () => {
+  if (!avisoLigado) {
+    if (!("Notification" in window)) { alert(IOS ? "No iPhone o aviso só funciona com o JARVIS instalado na tela de início (iOS 16.4 ou mais novo)." : "Este navegador não permite notificações."); return; }
+    const p = await Notification.requestPermission();
+    if (p !== "granted") { alert("Sem permissão de notificação. Libere nas configurações do celular."); return; }
+  } else esconderAviso();
+  avisoLigado = !avisoLigado; LS.set("jarvis_aviso", avisoLigado); pintarSwitches();
+};
+let promptInstalar = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalar = e; });
+$("btnInstalar").onclick = async () => {
+  if (promptInstalar) { promptInstalar.prompt(); await promptInstalar.userChoice; promptInstalar = null; }
+  else alert(IOS ? "Toque no botão Compartilhar do Safari e depois em “Adicionar à Tela de Início”." : "Abra o menu ⋮ do navegador e toque em “Instalar app” ou “Adicionar à tela inicial”.");
+};
+$("btnCopiar").onclick = async () => { try { await navigator.clipboard.writeText(codigoAtual()); alert("Código copiado."); } catch { prompt("Copie o código:", codigoAtual()); } };
+$("btnSair").onclick = () => {
+  if (!confirm("Desconectar este celular do JARVIS?")) return;
+  ["jarvis_cfg", "jarvis_hist", "jarvis_tela", "jarvis_cache"].forEach(LS.del); location.reload();
+};
+
+// ── Início ──────────────────────────────────────────────────────────────────
+function iniciar() {
+  if (!CFG) {
+    $("setup").classList.remove("hidden");
+    if (IOS && STANDALONE) $("setupIos").classList.remove("hidden");
+    return;
+  }
+  $("setup").classList.add("hidden");
+  $("nome").textContent = (CFG.n || "JARVIS").toUpperCase();
+  document.title = CFG.n || "JARVIS";
+  desenharConversa(); carregarNuvem();
+  setInterval(() => { if (document.visibilityState === "visible") carregarNuvem(); }, 60000);
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+iniciar();
+</script>
+</body>
+</html>
