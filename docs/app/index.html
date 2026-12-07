@@ -126,7 +126,7 @@
   <div class="linha"><span>Responder com voz<small>O JARVIS fala as respostas em voz alta</small></span>
     <button class="switch" id="swVoz"></button></div>
   <div class="linha"><span>Voz do JARVIS<small>Mesma família de voz do PC · padrão Charon</small></span>
-    <select id="selVoz"><option>Charon</option><option>Puck</option><option>Kore</option><option>Fenrir</option><option>Aoede</option></select></div>
+    <select id="selVoz"><optgroup label="Padrão do PC"><option>Charon</option><option>Puck</option><option>Kore</option><option>Fenrir</option><option>Aoede</option></optgroup><optgroup label="Experimentais"><option>Orus</option><option>Iapetus</option><option>Schedar</option><option>Alnilam</option><option>Sadaltager</option><option>Rasalgethi</option><option>Algenib</option><option>Enceladus</option><option>Umbriel</option><option>Achird</option><option>Zubenelgenubi</option><option>Gacrux</option><option>Zephyr</option><option>Leda</option><option>Callirrhoe</option><option>Autonoe</option><option>Algieba</option><option>Despina</option><option>Erinome</option><option>Laomedeia</option><option>Achernar</option><option>Pulcherrima</option><option>Vindemiatrix</option><option>Sadachbia</option><option>Sulafat</option></optgroup></select></div>
   <div class="linha"><span>Aviso fixo em segundo plano<small>Mostra o JARVIS nas notificações enquanto o app está minimizado. Tocar nele volta para cá.</small></span>
     <button class="switch" id="swAviso"></button></div>
   <div class="linha"><span>Instalar na tela inicial<small id="instalarTxt">Abra o menu do navegador e escolha “Adicionar à tela inicial”.</small></span>
@@ -418,7 +418,7 @@ async function executar(nome, a) {
 // A resposta já chega como áudio Gemini (Charon por padrão), sem speechSynthesis
 // do Android/Chrome.
 const LIVE_MODEL = "models/gemini-3.8-live";
-const VOZES_JARVIS = ["Charon", "Puck", "Kore", "Fenrir", "Aoede"];
+const VOZES_JARVIS = ["Charon", "Puck", "Kore", "Fenrir", "Aoede", "Orus", "Iapetus", "Schedar", "Alnilam", "Sadaltager", "Rasalgethi", "Algenib", "Enceladus", "Umbriel", "Achird", "Zubenelgenubi", "Gacrux", "Zephyr", "Leda", "Callirrhoe", "Autonoe", "Algieba", "Despina", "Erinome", "Laomedeia", "Achernar", "Pulcherrima", "Vindemiatrix", "Sadachbia", "Sulafat"];
 let vozAtual = LS.get("jarvis_voice_name", CFG?.v || CFG?.voice || "Charon");
 if (!VOZES_JARVIS.includes(vozAtual)) vozAtual = "Charon";
 let liveSocket = null, liveReady = null, livePending = null;
