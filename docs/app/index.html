@@ -468,8 +468,9 @@ function abrirLive() {
     liveSocket = ws;
     const falhar = (msg) => {
       if (pronto) return;
-      pronto = true; clearTimeout(timer); liveReady = null;
+      pronto = true; clearTimeout(timer); liveReady = null; liveToolBusy = false;
       reject(new Error(msg));
+      try { ws.close(); } catch {}
     };
     timer = setTimeout(() => { falhar("O Gemini Live demorou para conectar. Verifique a internet e a chave do Gemini."); ws.close(); }, 15000);
     ws.onopen = () => {
@@ -525,6 +526,7 @@ function abrirLive() {
     ws.onerror = () => falhar("Não foi possível conectar ao Gemini Live. Confira a chave e a conexão.");
     ws.onclose = (event) => {
       if (!pronto) falhar("Gemini Live recusou a conexão (código " + event.code + ").");
+      liveToolBusy = false;
       if (liveSocket === ws) { liveSocket = null; liveReady = null; }
       if (livePending) { const p = livePending; livePending = null; p.reject(new Error("A conexão com o Gemini foi encerrada.")); }
     };
