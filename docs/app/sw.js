@@ -1,5 +1,5 @@
 // JARVIS no celular — service worker: abre offline e cuida do aviso fixo.
-const CACHE = "jarvis-app-v9";
+const CACHE = "jarvis-app-v10";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest",
                "./icon-192.png", "./icon-512.png", "./icon-maskable.png", "./apple-touch-icon.png"];
 
