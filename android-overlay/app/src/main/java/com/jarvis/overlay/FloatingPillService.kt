@@ -5,6 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.os.Bundle
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -29,6 +33,9 @@ import kotlin.math.abs
 class FloatingPillService : Service() {
     private lateinit var wm: WindowManager
     private var pill: View? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var micView: PillIconView? = null
+    private var listening = false
     private lateinit var params: WindowManager.LayoutParams
     private val channelId = "jarvis_overlay_active"
     private val appUrl = "https://elevoraofc-cmyk.github.io/Jarvis-the-la-vi/app/"
@@ -60,7 +67,7 @@ class FloatingPillService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(20, 12, 18, 12)
+            setPadding(14, 7, 14, 7)
             background = GradientDrawable().apply {
                 setColor(Color.rgb(7, 12, 22)); cornerRadius = 100f
                 setStroke(2, Color.rgb(0, 190, 230))
@@ -86,15 +93,16 @@ class FloatingPillService : Service() {
             }
             contentDescription = "Abrir JARVIS para falar"
         }
-        root.addView(logo, LinearLayout.LayoutParams(40, 40))
+        root.addView(logo, LinearLayout.LayoutParams(30, 30))
         root.addView(spacer, LinearLayout.LayoutParams(1, 1, 1f))
-        root.addView(mic, LinearLayout.LayoutParams(52, 52))
+        root.addView(mic, LinearLayout.LayoutParams(40, 40))
+        micView = mic
 
         val overlayType = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, 104, overlayType,
+            240, 58, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = 0; y = 100 }
@@ -121,12 +129,14 @@ class FloatingPillService : Service() {
                 else -> true
             }
         }
-        mic.setOnClickListener { startVoiceFlow() }
+        mic.setOnClickListener { toggleListening() }
         wm.addView(root, params)
         pill = root
     }
 
     private inner class PillIconView(context: android.content.Context, private val microphone: Boolean) : View(context) {
+        private var active = false
+        fun setListening(value: Boolean) { active = value; invalidate() }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(0, 212, 255)
             style = Paint.Style.STROKE
@@ -149,6 +159,7 @@ class FloatingPillService : Service() {
                 paint.getTextBounds("J", 0, 1, bounds)
                 canvas.drawText("J", cx - bounds.exactCenterX(), cy - bounds.exactCenterY(), paint)
             } else {
+                paint.color = if (active) Color.rgb(40, 230, 100) else Color.rgb(0, 212, 255)
                 paint.style = Paint.Style.STROKE
                 canvas.drawRoundRect(RectF(cx - 5.5f, cy - 12f, cx + 5.5f, cy + 7f), 6f, 6f, paint)
                 canvas.drawArc(RectF(cx - 11f, cy - 5f, cx + 11f, cy + 13f), 0f, 180f, false, paint)
@@ -156,6 +167,61 @@ class FloatingPillService : Service() {
                 canvas.drawLine(cx - 6f, cy + 18f, cx + 6f, cy + 18f, paint)
             }
         }
+    }
+
+    private fun toggleListening() {
+        if (listening) {
+            stopListening()
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            updateMic(false)
+            return
+        }
+        try {
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                    setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) { updateMic(true) }
+                        override fun onBeginningOfSpeech() { updateMic(true) }
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() { updateMic(false) }
+                        override fun onError(error: Int) { updateMic(false) }
+                        override fun onResults(results: Bundle?) {
+                            updateMic(false)
+                            val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                            if (!spoken.isNullOrBlank()) {
+                                val uri = Uri.parse(appUrl).buildUpon().appendQueryParameter("voz", spoken).build()
+                                try { startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                            }
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                }
+            }
+            val voiceIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            speechRecognizer?.startListening(voiceIntent)
+            updateMic(true)
+        } catch (_: Exception) {
+            updateMic(false)
+        }
+    }
+
+    private fun stopListening() {
+        try { speechRecognizer?.cancel() } catch (_: Exception) {}
+        updateMic(false)
+    }
+
+    private fun updateMic(active: Boolean) {
+        listening = active
+        micView?.setListening(active)
     }
 
     private fun startVoiceFlow() {
@@ -181,6 +247,8 @@ class FloatingPillService : Service() {
     override fun onDestroy() {
         pill?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         pill = null
+        try { speechRecognizer?.destroy() } catch (_: Exception) {}
+        speechRecognizer = null
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
