@@ -46,7 +46,20 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView v, String url) { copiarConfig(); }
+            @Override public void onPageFinished(WebView v, String url) {
+                copiarConfig();
+                // O som do Gemini toca por um AudioContext que o WebView cria
+                // "suspenso". Qualquer toque na tela destrava, e ele é
+                // destravado de novo sempre que uma resposta chega.
+                v.evaluateJavascript(
+                        "(function(){if(window.__jarvisSom)return;window.__jarvisSom=1;"
+                        + "function d(){try{if(typeof ativarAudio==='function')ativarAudio();}catch(e){}"
+                        + "try{if(window.audioCtx&&audioCtx.state!=='running')audioCtx.resume();}catch(e){}}"
+                        + "['touchstart','pointerdown','click','keydown'].forEach(function(t){"
+                        + "document.addEventListener(t,d,{capture:true,passive:true});});"
+                        + "setInterval(function(){try{if(typeof audioCtx!=='undefined'&&audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}catch(e){}},700);"
+                        + "})()", null);
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             // Microfone/câmera do app (o próprio app já pede ao usuário).
@@ -97,6 +110,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
+        web.onPause();      // a página solta câmera/microfone: a barrinha usa o microfone sozinha
         BolhaService srv = BolhaService.instancia;
         if (srv != null && !isChangingConfigurations()) srv.mostrar();
     }

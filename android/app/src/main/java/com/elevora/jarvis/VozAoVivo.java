@@ -34,6 +34,7 @@ public final class VozAoVivo {
         void estado(boolean ativo);
         void falando(boolean falando);
         void erro(String msg);
+        void info(String msg);
     }
 
     private static final String[] MODELOS = {
@@ -60,6 +61,8 @@ public final class VozAoVivo {
     private String sistema;
     private final StringBuilder falaUsuario = new StringBuilder();
     private final StringBuilder falaJarvis = new StringBuilder();
+    private volatile String ultimoMotivo = "";
+    private volatile boolean ouviuAlgo = false;
 
     public VozAoVivo(Context ctx, Ouvinte ouvinte) {
         this.ctx = ctx.getApplicationContext();
@@ -99,6 +102,7 @@ public final class VozAoVivo {
         tentativa = 0;
         ultimaAtividade = System.currentTimeMillis();
         ouvinte.estado(true);
+        ouvinte.info("Conectando…");
         new Thread(() -> {
             sistema = nuvem.sistema();
             conectar();
@@ -124,7 +128,8 @@ public final class VozAoVivo {
         final String m = modelo(tentativa);
         if (m == null || !ativo) {
             if (ativo) {
-                ouvinte.erro("O Gemini ao vivo não aceitou nenhum modelo com esta chave.");
+                ouvinte.erro("O Gemini ao vivo não conectou"
+                        + (ultimoMotivo.isEmpty() ? "." : ": " + ultimoMotivo));
                 desligar();
             }
             return;
@@ -133,6 +138,7 @@ public final class VozAoVivo {
                 .url("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
                         + nuvem.chaveGemini())
                 .build();
+        final boolean[] prontoRef = {false};
         ws = Nuvem.HTTP.newWebSocket(q, new WebSocketListener() {
             private boolean pronto = false;
 
@@ -165,6 +171,8 @@ public final class VozAoVivo {
                     JSONObject msg = new JSONObject(bruto);
                     if (msg.has("setupComplete")) {
                         pronto = true;
+                        prontoRef[0] = true;
+                        ouvinte.info("Pode falar");
                         prefs().edit().putString("live_modelo", m).apply();
                         iniciarSaida();
                         iniciarMicrofone();
@@ -188,7 +196,7 @@ public final class VozAoVivo {
                     if (sc == null) return;
                     if (sc.optBoolean("interrupted")) pararSaida();
                     JSONObject in = sc.optJSONObject("inputTranscription");
-                    if (in != null) { falaUsuario.append(in.optString("text")); ultimaAtividade = System.currentTimeMillis(); }
+                    if (in != null) { falaUsuario.append(in.optString("text")); ouviuAlgo = true; ultimaAtividade = System.currentTimeMillis(); }
                     JSONObject out = sc.optJSONObject("outputTranscription");
                     if (out != null) falaJarvis.append(out.optString("text"));
                     JSONObject turno = sc.optJSONObject("modelTurn");
@@ -213,6 +221,7 @@ public final class VozAoVivo {
 
             private void fechou(WebSocket s, int code, String reason) {
                 if (s != ws || !ativo) return;
+                if (reason != null && !reason.isEmpty()) ultimoMotivo = reason;
                 if (!pronto) {                  // este modelo não serve: tenta o próximo
                     tentativa++;
                     conectar();
@@ -222,6 +231,19 @@ public final class VozAoVivo {
                 desligar();
             }
         });
+        // Se o Gemini não confirmar em 15 s, não fica verde para sempre:
+        // fecha e tenta o próximo modelo (ou avisa o erro).
+        final WebSocket esta = ws;
+        new Thread(() -> {
+            try { Thread.sleep(15000); } catch (InterruptedException ignored) { }
+            if (ativo && ws == esta && !prontoRef[0]) {
+                ultimoMotivo = "o Gemini não respondeu à conexão (" + m.replace("models/", "") + ")";
+                ws = null;
+                esta.cancel();
+                tentativa++;
+                conectar();
+            }
+        }, "jarvis-limite").start();
     }
 
     private void salvarTurno() {
@@ -259,10 +281,24 @@ public final class VozAoVivo {
             return;
         }
         rec = r;
+        ouviuAlgo = false;
         new Thread(() -> {
             byte[] buf = new byte[3200];          // 100 ms
+            long inicio = System.currentTimeMillis();
+            int pico = 0;
+            boolean avisado = false;
             while (ativo && rec == r) {
                 int n = r.read(buf, 0, buf.length);
+                for (int i = 0; i + 1 < n; i += 2) {
+                    int v = Math.abs((short) ((buf[i] & 0xff) | (buf[i + 1] << 8)));
+                    if (v > pico) pico = v;
+                }
+                if (!avisado && !ouviuAlgo && System.currentTimeMillis() - inicio > 6000) {
+                    avisado = true;
+                    if (pico < 40) ouvinte.erro("O Android está entregando o microfone MUDO para o JARVIS. "
+                            + "Em Configurações → Apps → JARVIS: Permissões → Microfone → \"Permitir sempre\" "
+                            + "(ou \"Durante o uso\") e Bateria → \"Sem restrições\". Depois abra o app uma vez.");
+                }
                 WebSocket w = ws;
                 if (n > 0 && w != null) {
                     try {

@@ -245,6 +245,10 @@ public class BolhaService extends Service implements VozAoVivo.Ouvinte {
         ui.post(() -> Toast.makeText(this, "JARVIS: " + msg, Toast.LENGTH_LONG).show());
     }
 
+    @Override public void info(String msg) {
+        ui.post(() -> Toast.makeText(this, "JARVIS: " + msg, Toast.LENGTH_SHORT).show());
+    }
+
     /** Microfone desenhado: azul parado, verde ouvindo (pulsa quando o JARVIS fala). */
     static final class MicView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
