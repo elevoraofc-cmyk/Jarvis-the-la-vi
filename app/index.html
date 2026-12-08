@@ -667,6 +667,11 @@ function iniciar() {
   $("nome").textContent = (CFG.n || "JARVIS").toUpperCase();
   document.title = CFG.n || "JARVIS";
   desenharConversa(); carregarNuvem();
+  const falaInicial = new URLSearchParams(location.search).get("voz");
+  if (falaInicial) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    setTimeout(() => enviar(falaInicial), 900);
+  }
   setInterval(() => { if (document.visibilityState === "visible") carregarNuvem(); }, 60000);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
