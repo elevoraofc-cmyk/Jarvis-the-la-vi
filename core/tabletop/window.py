@@ -64,6 +64,14 @@ class TabletopCanvas(QWidget):
             p.setFont(QFont("Segoe UI", 12, QFont.Weight.DemiBold))
             p.drawText(QRectF(0, h-65, w, 28), Qt.AlignmentFlag.AlignCenter,
                        f"Alvo {min(len(o.cal_points)+1, 4)} de 4")
+            if o.hand_camera_point is not None:
+                hx, hy = o.hand_camera_point[0] * w, o.hand_camera_point[1] * h
+                p.setPen(QPen(QColor("#70efad"), 3))
+                p.setBrush(QBrush(QColor("#123d32")))
+                p.drawEllipse(QPointF(hx, hy), 13, 13)
+                p.setPen(QPen(QColor("#e8f2ff"), 2))
+                p.drawLine(QPointF(hx-20, hy), QPointF(hx+20, hy))
+                p.drawLine(QPointF(hx, hy-20), QPointF(hx, hy+20))
             p.setPen(QColor("#91a8bc"))
             p.setFont(QFont("Segoe UI", 9))
             p.drawText(QRectF(30, h-35, w-60, 22), Qt.AlignmentFlag.AlignCenter, o.status)
@@ -191,7 +199,9 @@ class TabletopWindow(QMainWindow):
 
     def _start_tracker(self):
         ok, msg = self.tracker.start()
-        self.status = msg if ok else ("Câmera: " + msg)
+        self.status = msg if ok else ("Falha no rastreamento: " + msg)
+        if not ok and ("MediaPipe" in msg or "mediapipe" in msg.lower()):
+            self.status += " · Execute INSTALAR_GESTOS.bat e abra a mesa novamente."
         self.canvas.update()
 
     def buttons(self):
@@ -259,12 +269,18 @@ class TabletopWindow(QMainWindow):
                 tr = max(tracks, key=lambda x: (x.pinched, x.last_seen)) if tracks else None
                 if tr is None:
                     self.pointer = None
+                    self.hand_camera_point = None
+                    self.hand_detected = False
                     self.measure_line = None
                     self.measure_text = ""
                     self.hovered = None
                 else:
+                    self.hand_detected = True
+                    self.hand_camera_point = tuple(map(float, tr.raw))
                     mapped_pointer = self.cal.map_point(tr.ptr) if self.cal.ready else None
                     self.pointer = mapped_pointer
+                    if not self.cal.ready:
+                        self.status = "Mão detectada! Faça uma pinça no alvo 1 para iniciar a calibração."
                     self.measure_line = None
                     self.measure_text = ""
                     if self.cal.ready and tr.pinched and self.dimensions_confirmed:
@@ -297,6 +313,12 @@ class TabletopWindow(QMainWindow):
                             key = self._hit(mapped_pointer)
                             if key:
                                 self._activate(key)
+            if self.tracker.error:
+                self.status = "Rastreamento: " + self.tracker.error
+            elif self.tracker.running and self.tracker.frames == 0:
+                self.status = "Câmera conectada; aguardando os primeiros quadros…"
+            elif self.tracker.running and not self.hand_detected and not self.cal.ready:
+                self.status = "Câmera ativa. Mostre a mão inteira para a webcam; aguardando detecção…"
             self.canvas.update()
         except Exception as exc:
             self.status = f"Falha no controle da mesa: {exc}"
