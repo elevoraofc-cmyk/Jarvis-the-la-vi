@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.elevora.jarvis'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.elevora.jarvis'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Chave fixa: assim cada APK novo instala POR CIMA do anterior
+    // (sem ela, o Android exigiria desinstalar a cada atualização).
+    signingConfigs {
+        jarvis {
+            storeFile rootProject.file('jarvis.keystore')
+            storePassword 'jarvis123'
+            keyAlias 'jarvis'
+            keyPassword 'jarvis123'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.jarvis }
+        release {
+            signingConfig signingConfigs.jarvis
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}
