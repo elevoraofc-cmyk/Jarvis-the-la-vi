@@ -83,10 +83,10 @@ class FloatingPillService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
-            350, 100, overlayType,
+            WindowManager.LayoutParams.MATCH_PARENT, 100, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 70; y = 100 }
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = 0; y = 100 }
 
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
         root.setOnTouchListener { _, event ->
