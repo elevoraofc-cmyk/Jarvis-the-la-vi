@@ -1,5 +1,5 @@
 // JARVIS no celular — service worker: abre offline e cuida do aviso fixo.
-const CACHE = "jarvis-app-v8";
+const CACHE = "jarvis-app-v9";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest",
                "./icon-192.png", "./icon-512.png", "./icon-maskable.png", "./apple-touch-icon.png"];
 
@@ -35,11 +35,18 @@ self.addEventListener("fetch", (e) => {
 
 // Tocar no aviso fixo volta para o JARVIS.
 self.addEventListener("notificationclick", (e) => {
+  const falar = e.action === "falar";
   e.notification.close();
   e.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
-      for (const c of cs) if ("focus" in c) return c.focus();
-      return self.clients.openWindow("./");
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (cs) => {
+      let client = cs.find((c) => "focus" in c);
+      if (client) {
+        await client.focus();
+        if (falar) client.postMessage({ tipo: "jarvis-falar" });
+        return;
+      }
+      client = await self.clients.openWindow("./");
+      if (falar && client) client.postMessage({ tipo: "jarvis-falar" });
     })
   );
 });
