@@ -74,7 +74,7 @@ class FloatingPillService : Service() {
         Thread {
             try {
                 val bitmap = URL("https://elevoraofc-cmyk.github.io/Jarvis-the-la-vi/app/icon-192.png").openStream().use { BitmapFactory.decodeStream(it) }
-                if (bitmap != null) post { setImageBitmap(bitmap) }
+                if (bitmap != null) logo.post { logo.setImageBitmap(bitmap) }
             } catch (_: Exception) {}
         }.start()
         val spacer = View(this)
