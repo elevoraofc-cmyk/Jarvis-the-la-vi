@@ -67,7 +67,7 @@ class FloatingPillService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(14, 7, 14, 7)
+            setPadding(18, 9, 18, 9)
             background = GradientDrawable().apply {
                 setColor(Color.rgb(7, 12, 22)); cornerRadius = 100f
                 setStroke(2, Color.rgb(0, 190, 230))
@@ -93,16 +93,16 @@ class FloatingPillService : Service() {
             }
             contentDescription = "Abrir JARVIS para falar"
         }
-        root.addView(logo, LinearLayout.LayoutParams(30, 30))
+        root.addView(logo, LinearLayout.LayoutParams(36, 36))
         root.addView(spacer, LinearLayout.LayoutParams(1, 1, 1f))
-        root.addView(mic, LinearLayout.LayoutParams(40, 40))
+        root.addView(mic, LinearLayout.LayoutParams(46, 46))
         micView = mic
 
         val overlayType = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
-            240, 58, overlayType,
+            300, 76, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = 0; y = 100 }
@@ -192,8 +192,11 @@ class FloatingPillService : Service() {
                             updateMic(false)
                             val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                             if (!spoken.isNullOrBlank()) {
-                                val uri = Uri.parse(appUrl).buildUpon().appendQueryParameter("voz", spoken).build()
-                                try { startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                                val resultIntent = Intent(MainActivity.ACTION_VOICE_RESULT).apply {
+                                    setPackage(packageName)
+                                    putExtra("recognized_text", spoken)
+                                }
+                                sendBroadcast(resultIntent)
                             }
                         }
                         override fun onPartialResults(partialResults: Bundle?) {}
