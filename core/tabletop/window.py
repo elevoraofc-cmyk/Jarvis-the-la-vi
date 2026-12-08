@@ -282,6 +282,11 @@ class TabletopWindow(QMainWindow):
                     self.hand_detected = True
                     self.hand_camera_point = tuple(map(float, tr.raw))
                     mapped_pointer = self.cal.map_point(tr.ptr) if self.cal.ready else None
+                    # A webcam montada junto ao projetor está entregando os dois eixos
+                    # invertidos em relação à superfície projetada. Corrige X e Y
+                    # depois da homografia, sem alterar os pontos usados na calibração.
+                    if mapped_pointer is not None:
+                        mapped_pointer = (1.0 - mapped_pointer[0], 1.0 - mapped_pointer[1])
                     self.pointer = mapped_pointer
                     if not self.cal.ready:
                         self.status = "Mão detectada! Faça uma pinça no alvo 1 para iniciar a calibração."
