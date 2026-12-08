@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -61,29 +64,25 @@ class FloatingPillService : Service() {
             }
             elevation = 16f
         }
-        val logo = TextView(this).apply {
-            text = "◉"; textSize = 27f; typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER; setTextColor(Color.rgb(0, 212, 255))
-        }
+        val logo = PillIconView(this, false)
         val spacer = View(this)
-        val mic = TextView(this).apply {
-            text = "🎙"; textSize = 19f; gravity = Gravity.CENTER
-            setTextColor(Color.rgb(0, 212, 255))
+        val mic = PillIconView(this, true).apply {
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(Color.rgb(12, 38, 51))
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(12, 38, 51))
                 setStroke(1, Color.rgb(0, 170, 210))
             }
             contentDescription = "Abrir JARVIS para falar"
         }
-        root.addView(logo, LinearLayout.LayoutParams(44, 48))
+        root.addView(logo, LinearLayout.LayoutParams(48, 48))
         root.addView(spacer, LinearLayout.LayoutParams(1, 1, 1f))
-        root.addView(mic, LinearLayout.LayoutParams(44, 44))
+        root.addView(mic, LinearLayout.LayoutParams(48, 48))
 
         val overlayType = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, 100, overlayType,
+            420, 104, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = 0; y = 100 }
@@ -113,6 +112,38 @@ class FloatingPillService : Service() {
         mic.setOnClickListener { openJarvis() }
         wm.addView(root, params)
         pill = root
+    }
+
+    private inner class PillIconView(context: android.content.Context, private val microphone: Boolean) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(0, 212, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = 2.8f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            if (!microphone) {
+                paint.style = Paint.Style.STROKE
+                canvas.drawCircle(cx, cy, 15f, paint)
+                paint.style = Paint.Style.FILL
+                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                paint.textSize = 21f
+                val bounds = android.graphics.Rect()
+                paint.getTextBounds("J", 0, 1, bounds)
+                canvas.drawText("J", cx - bounds.exactCenterX(), cy - bounds.exactCenterY(), paint)
+            } else {
+                paint.style = Paint.Style.STROKE
+                canvas.drawRoundRect(RectF(cx - 5.5f, cy - 12f, cx + 5.5f, cy + 7f), 6f, 6f, paint)
+                canvas.drawArc(RectF(cx - 11f, cy - 5f, cx + 11f, cy + 13f), 0f, 180f, false, paint)
+                canvas.drawLine(cx, cy + 13f, cx, cy + 18f, paint)
+                canvas.drawLine(cx - 6f, cy + 18f, cx + 6f, cy + 18f, paint)
+            }
+        }
     }
 
     private fun openJarvis() {
