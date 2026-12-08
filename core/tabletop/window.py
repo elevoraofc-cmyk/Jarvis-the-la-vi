@@ -103,6 +103,11 @@ class TabletopWindow(QMainWindow):
         self.canvas=TabletopCanvas(self)
         self.setCentralWidget(self.canvas)
         self.cal=TableCalibration()
+        width, ok_w = QInputDialog.getDouble(self, "Medidas reais da mesa", "Largura útil da área projetada (cm):", 60.0, 10.0, 300.0, 1)
+        height, ok_h = QInputDialog.getDouble(self, "Medidas reais da mesa", "Altura útil da área projetada (cm):", 40.0, 10.0, 200.0, 1)
+        self.dimensions_confirmed = bool(ok_w and ok_h)
+        if self.dimensions_confirmed:
+            self.cal.set_dimensions(width, height)
         self.cal_points=[]
         self.engine=GestureEngine()
         self.tracker=HandTracker()
@@ -112,7 +117,7 @@ class TabletopWindow(QMainWindow):
         self.measure_text=""
         self.hovered=None
         self.page="home"
-        self.status="Preparando câmera compartilhada do JARVIS…"
+        self.status=("Preparando câmera compartilhada do JARVIS…" if self.dimensions_confirmed else "Defina as dimensões reais para habilitar medidas em cm.")
         self._last_pinch=False
         self._hover_since=0.0
         self._last_action=0.0
@@ -178,9 +183,9 @@ class TabletopWindow(QMainWindow):
                     self.thumb=tuple(map(float,tr.lm[4][:2]))
                     idx=tuple(map(float,tr.lm[8][:2]))
                     self.measure_line=(self.cal.map_point(self.thumb),self.cal.map_point(idx)) if self.cal.ready else None
-                    if self.cal.ready and self.measure_line[0] and self.measure_line[1]:
+                    if self.cal.ready and self.dimensions_confirmed and self.measure_line[0] is not None and self.measure_line[1] is not None:
                         d=self.cal.distance_cm(self.thumb,idx)
-                        self.measure_text=f"Distância da pinça: {d:.1f} cm"
+                        self.measure_text=f"Distância da pinça: {d:.1f} cm" if d is not None else ""
                     else:self.measure_text=""
                     started=any(e["type"]=="pinch_start" and e["hand"]==tr.slot for e in events)
                     if started:
@@ -189,7 +194,7 @@ class TabletopWindow(QMainWindow):
                             if len(self.cal_points)==4:
                                 try:
                                     self.cal.fit(self.cal_points)
-                                    self.status="Mesa calibrada. Medidas em centímetros habilitadas."
+                                    self.status=("Mesa calibrada. Medidas em centímetros habilitadas." if self.dimensions_confirmed else "Mesa mapeada; informe as dimensões reais para habilitar centímetros.")
                                 except Exception as exc:
                                     self.status=f"Calibração inválida: {exc}"
                                     self.cal_points=[]
