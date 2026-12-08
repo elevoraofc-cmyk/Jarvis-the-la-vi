@@ -156,8 +156,16 @@ class TabletopWindow(QMainWindow):
             labels, default, False
         )
         idx = labels.index(selected) if ok and selected in labels else default
+        # Associa explicitamente a janela nativa ao monitor selecionado.
+        # setGeometry sozinho não garante que o modo fullscreen vá para o projetor.
+        self.winId()
+        handle = self.windowHandle()
+        if handle is not None:
+            handle.setScreen(screens[idx])
         self.setGeometry(screens[idx].geometry())
         self.showFullScreen()
+        self.raise_()
+        self.activateWindow()
 
     def _ask_table_dimensions(self):
         width, ok_w = QInputDialog.getDouble(
