@@ -18,7 +18,7 @@ def test_distance_uses_physical_table_dimensions():
     cal = TableCalibration()
     cal.set_dimensions(100, 50)
     cal.fit([(0, 0), (1, 0), (1, 1), (0, 1)])
-    assert abs(cal.distance_cm((0.1, 0.2), (0.4, 0.6)) - 25.0) < 1e-4
+    assert abs(cal.distance_cm((0.1, 0.2), (0.4, 0.6)) - (1300 ** 0.5)) < 1e-4
 
 
 def test_rejects_crossed_calibration_points():
