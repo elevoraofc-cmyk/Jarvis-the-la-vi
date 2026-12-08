@@ -237,7 +237,9 @@ class TabletopWindow(QMainWindow):
         try:
             result = self.tracker.poll()
             if result is not None:
-                t, hands, aspect = result
+                # HandTracker.poll() retorna (landmarks, aspecto); o tempo é local.
+                hands, aspect = result
+                t = time.monotonic()
                 events = self.engine.update(hands, t, aspect)
                 tracks = [tr for tr in self.engine.tracks.values() if not tr.lost]
                 tr = max(tracks, key=lambda x: (x.pinched, x.last_seen)) if tracks else None
