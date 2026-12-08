@@ -54,7 +54,7 @@ class FloatingPillService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(14, 8, 12, 8)
+            setPadding(20, 12, 18, 12)
             background = GradientDrawable().apply {
                 setColor(Color.rgb(7, 12, 22)); cornerRadius = 100f
                 setStroke(2, Color.rgb(0, 190, 230))
@@ -62,12 +62,12 @@ class FloatingPillService : Service() {
             elevation = 16f
         }
         val logo = TextView(this).apply {
-            text = "◉"; textSize = 36f; typeface = Typeface.DEFAULT_BOLD
+            text = "◉"; textSize = 27f; typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER; setTextColor(Color.rgb(0, 212, 255))
         }
         val spacer = View(this)
         val mic = TextView(this).apply {
-            text = "🎙"; textSize = 25f; gravity = Gravity.CENTER
+            text = "🎙"; textSize = 19f; gravity = Gravity.CENTER
             setTextColor(Color.rgb(0, 212, 255))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL; setColor(Color.rgb(12, 38, 51))
@@ -75,15 +75,15 @@ class FloatingPillService : Service() {
             }
             contentDescription = "Abrir JARVIS para falar"
         }
-        root.addView(logo, LinearLayout.LayoutParams(54, 58))
-        root.addView(spacer, LinearLayout.LayoutParams(70, 1, 1f))
-        root.addView(mic, LinearLayout.LayoutParams(54, 54))
+        root.addView(logo, LinearLayout.LayoutParams(44, 48))
+        root.addView(spacer, LinearLayout.LayoutParams(1, 1, 1f))
+        root.addView(mic, LinearLayout.LayoutParams(44, 44))
 
         val overlayType = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
-            250, 76, overlayType,
+            350, 100, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = 70; y = 100 }
