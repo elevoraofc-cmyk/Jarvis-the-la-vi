@@ -97,7 +97,7 @@ PLUGIN = {
         "These are examples of reasoning, NOT a whitelist. Never reuse a skeleton/armor/city template for an unrelated subject. "
         "Prefer reference-grounded geometry over visual guesswork. If references conflict, prioritize reliable technical sources and explain uncertainty. "
         "Do not claim that a scene is exact or that it uses a downloaded asset unless verified. Keep all simulations monochrome white wireframe; fidelity comes from shape and structure. "
-        "PROJECTED TABLE MODE: use acao=mesa_abrir to open the projected tabletop UI on the projector display, using the existing shared webcam and fingertip pinch selection. Use acao=mesa_fechar to close it. First launch requires four-corner calibration on the physical table. Centimeter measurements depend on the physical width and height entered during calibration. Object recognition is not yet implemented in this tabletop module; never claim automatic object identification. "
+        "PROJECTED TABLE MODE: use acao=mesa_abrir to open the projected tabletop UI on the projector display, using the existing shared webcam and fingertip pinch selection. Use acao=mesa_fechar to close it. First launch requires four-corner calibration on the physical table. Centimeter measurements depend on the physical width and height entered during calibration. For object identification, use the existing screen_process tool with angle='camera' only when the user asks what is on the table; this is an on-demand snapshot, not continuous automatic recognition. "
         "Report only what the tool returns."
     ),
     "parameters": {
