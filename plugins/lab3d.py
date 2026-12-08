@@ -97,6 +97,7 @@ PLUGIN = {
         "These are examples of reasoning, NOT a whitelist. Never reuse a skeleton/armor/city template for an unrelated subject. "
         "Prefer reference-grounded geometry over visual guesswork. If references conflict, prioritize reliable technical sources and explain uncertainty. "
         "Do not claim that a scene is exact or that it uses a downloaded asset unless verified. Keep all simulations monochrome white wireframe; fidelity comes from shape and structure. "
+        "PROJECTED TABLE MODE: use acao=mesa_abrir to open the projected tabletop UI on the projector display, using the existing shared webcam and fingertip pinch selection. Use acao=mesa_fechar to close it. First launch requires four-corner calibration on the physical table. Centimeter measurements depend on the physical width and height entered during calibration. Object recognition is not yet implemented in this tabletop module; never claim automatic object identification. "
         "Report only what the tool returns."
     ),
     "parameters": {
@@ -104,7 +105,7 @@ PLUGIN = {
         "properties": {
             "acao": {"type": "STRING", "description": "criar | gestos_ativar | gestos_desativar | modo | selecionar | "
                      "selecao | mover | ampliar | reduzir | rotacionar | remover | desfazer | ocultar | restaurar | "
-                     "reiniciar | listar | camera | status | encerrar"},
+                     "reiniciar | listar | camera | status | encerrar | mesa_abrir | mesa_fechar"},
             "descricao": {"type": "STRING", "description": "criar: pedido completo do usuário; se não houver gerador pronto, use isto para pesquisar e construir uma cena 3D procedural completa, nunca recuse por falta de modelo"},
             "tipo": {"type": "STRING", "description": "criar: gerador pronto (sistema_solar, cidade, floresta, molecula, dna, "
                      "motor, predio, hospital, aeroporto, usina_hidreletrica, monumento)"},
