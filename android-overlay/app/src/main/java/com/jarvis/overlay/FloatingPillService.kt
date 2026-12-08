@@ -235,8 +235,9 @@ class FloatingPillService : Service() {
     }
 
     private fun openJarvis() {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(appUrl))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(this, MainActivity::class.java)
+            .putExtra("show_jarvis", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         try { startActivity(intent) } catch (_: Exception) {}
     }
 
