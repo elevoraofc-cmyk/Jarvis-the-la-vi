@@ -75,6 +75,13 @@
   .round.mic{background:var(--panel2);border:1px solid var(--line);color:var(--pri)}
   body.ouvindo .round.mic{background:var(--ok);color:#001;border-color:var(--ok)}
   svg{width:20px;height:20px}
+  #cameraBox{position:fixed;z-index:5;right:12px;bottom:calc(72px + var(--bot));width:112px;
+    aspect-ratio:3/4;border:1px solid var(--pri-dim);border-radius:16px;overflow:hidden;
+    background:#02060b;box-shadow:0 4px 22px #000b}
+  #cameraPreview{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  #cameraStatus{position:absolute;left:0;right:0;bottom:0;padding:4px 3px;text-align:center;
+    font-size:8px;letter-spacing:.1em;color:#dffaff;background:#06131dcc}
+  #cameraBox.off{display:grid;place-items:center;color:var(--dim);font-size:11px;text-align:center;padding:8px}
 
   #setup,#ajustes{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;
     padding:calc(var(--top) + 24px) 20px calc(var(--bot) + 24px)}
@@ -158,6 +165,11 @@
 <main id="conversa"></main>
 <main id="agenda" class="hidden"></main>
 <main id="memoria" class="hidden"></main>
+
+<div id="cameraBox" class="hidden" aria-label="Prévia da câmera frontal">
+  <video id="cameraPreview" autoplay muted playsinline></video>
+  <span id="cameraStatus">CÂMERA FRONTAL</span>
+</div>
 
 <footer id="rodape">
   <button class="round mic" id="btnMic" aria-label="Falar">
@@ -698,7 +710,7 @@ $("btnEnviar").onclick = () => { ativarAudio(); enviar($("entrada").value); };
 let vozLigada = LS.get("jarvis_voz", true);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
-$("btnMic").onclick = () => {
+function iniciarMicrofone() {
   if (!SR) { bolha("s", "Este navegador não tem reconhecimento de voz. Use o microfone do teclado."); return; }
   if (rec) { rec.stop(); return; }
   ativarAudio();
@@ -712,7 +724,43 @@ $("btnMic").onclick = () => {
   rec.onerror = (e) => { if (e.error === "not-allowed") bolha("s", "Permita o microfone para falar com o JARVIS."); };
   rec.onend = () => { document.body.classList.remove("ouvindo"); rec = null; if (final.trim()) enviar(final); };
   document.body.classList.add("ouvindo"); rec.start();
-};
+}
+$("btnMic").onclick = iniciarMicrofone;
+
+// ── Câmera frontal: inicia ao abrir e pausa quando o app vai ao fundo ───────
+let cameraStream = null;
+async function iniciarCameraFrontal() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $("cameraBox").classList.remove("hidden"); $("cameraBox").classList.add("off");
+    $("cameraBox").textContent = "Câmera indisponível neste navegador";
+    return;
+  }
+  if (cameraStream || document.visibilityState !== "visible" || !CFG) return;
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } }
+    });
+    const video = $("cameraPreview");
+    video.srcObject = cameraStream;
+    $("cameraBox").classList.remove("hidden", "off");
+    await video.play().catch(() => {});
+  } catch (e) {
+    $("cameraBox").classList.remove("hidden"); $("cameraBox").classList.add("off");
+    $("cameraBox").textContent = e.name === "NotAllowedError"
+      ? "Permita a câmera para o JARVIS"
+      : "Não foi possível abrir a câmera frontal";
+    console.warn("Câmera frontal", e);
+  }
+}
+function pararCameraFrontal() {
+  if (cameraStream) cameraStream.getTracks().forEach((t) => t.stop());
+  cameraStream = null;
+  const video = $("cameraPreview"); if (video) video.srcObject = null;
+}
+navigator.serviceWorker?.addEventListener("message", (e) => {
+  if (e.data?.tipo === "jarvis-falar") iniciarMicrofone();
+});
 
 // ── Aviso fixo (a "barrinha") ───────────────────────────────────────────────
 let avisoLigado = LS.get("jarvis_aviso", false);
@@ -720,7 +768,8 @@ async function swReg() { try { return await navigator.serviceWorker?.ready; } ca
 async function mostrarAviso() {
   const reg = await swReg(); if (!reg || Notification.permission !== "granted") return;
   reg.showNotification(CFG?.n || "JARVIS", { tag: "jarvis-ativo", body: "Em segundo plano · toque para voltar",
-    icon: "icon-192.png", badge: "icon-192.png", silent: true, renotify: false, requireInteraction: true });
+    icon: "icon-192.png", badge: "icon-192.png", silent: true, renotify: false, requireInteraction: true,
+    actions: [{ action: "falar", title: "🎙 Falar com JARVIS" }] });
 }
 async function esconderAviso() {
   const reg = await swReg(); if (!reg) return;
@@ -728,8 +777,12 @@ async function esconderAviso() {
 }
 document.addEventListener("visibilitychange", () => {
   if (!CFG) return;
-  if (document.visibilityState === "hidden") { if (avisoLigado) mostrarAviso(); }
-  else { esconderAviso(); carregarNuvem(); }
+  if (document.visibilityState === "hidden") {
+    pararCameraFrontal();
+    if (avisoLigado) mostrarAviso();
+  } else {
+    esconderAviso(); carregarNuvem(); iniciarCameraFrontal();
+  }
 });
 
 // ── Ajustes ─────────────────────────────────────────────────────────────────
@@ -780,6 +833,7 @@ function iniciar() {
     return;
   }
   $("setup").classList.add("hidden");
+  iniciarCameraFrontal();
   $("nome").textContent = (CFG.n || "JARVIS").toUpperCase();
   document.title = CFG.n || "JARVIS";
   desenharConversa();
