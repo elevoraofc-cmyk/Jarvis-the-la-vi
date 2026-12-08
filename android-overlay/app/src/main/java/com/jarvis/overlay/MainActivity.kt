@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private val appUrl = "https://elevoraofc-cmyk.github.io/Jarvis-the-la-vi/app/"
     private var webView: WebView? = null
     private var pageReady = false
+    private var pendingActivation = false
     private val voiceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val spoken = intent?.getStringExtra("recognized_text") ?: return
@@ -40,7 +41,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         registerVoiceReceiver()
-        if (intent.getBooleanExtra("show_jarvis", false)) showJarvisWebView() else showHome()
+        if (intent.getBooleanExtra("show_jarvis", false) && webView == null) showJarvisWebView() else showHome()
     }
 
     private fun registerVoiceReceiver() {
@@ -91,6 +92,23 @@ class MainActivity : Activity() {
     }
 
     private fun activateOverlay() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingActivation = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9022)
+            return
+        }
+        startOverlayAfterPermissions()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 9022 && pendingActivation) {
+            pendingActivation = false
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startOverlayAfterPermissions()
+        }
+    }
+
+    private fun startOverlayAfterPermissions() {
         if (!Settings.canDrawOverlays(this)) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             return
