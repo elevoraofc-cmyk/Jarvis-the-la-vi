@@ -67,7 +67,7 @@ class FloatingPillService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 9, 18, 9)
+            setPadding(20, 10, 20, 10)
             background = GradientDrawable().apply {
                 setColor(Color.rgb(7, 12, 22)); cornerRadius = 100f
                 setStroke(2, Color.rgb(0, 190, 230))
@@ -93,16 +93,16 @@ class FloatingPillService : Service() {
             }
             contentDescription = "Abrir JARVIS para falar"
         }
-        root.addView(logo, LinearLayout.LayoutParams(36, 36))
+        root.addView(logo, LinearLayout.LayoutParams(42, 42))
         root.addView(spacer, LinearLayout.LayoutParams(1, 1, 1f))
-        root.addView(mic, LinearLayout.LayoutParams(46, 46))
+        root.addView(mic, LinearLayout.LayoutParams(52, 52))
         micView = mic
 
         val overlayType = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
-            300, 76, overlayType,
+            350, 88, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = 0; y = 100 }
