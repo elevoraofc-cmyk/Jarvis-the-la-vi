@@ -128,6 +128,10 @@ class TabletopWindow(QMainWindow):
         self.engine = GestureEngine()
         self.tracker = HandTracker()  # Usa latest_bgr_frame da câmera compartilhada do Jarvis.
         self.pointer = None
+        # Estado visual inicializado antes do primeiro paintEvent.
+        # O Qt pode desenhar a janela antes do primeiro quadro da câmera.
+        self.hand_camera_point = None
+        self.hand_detected = False
         self.measure_line = None
         self.measure_text = ""
         self.hovered = None
