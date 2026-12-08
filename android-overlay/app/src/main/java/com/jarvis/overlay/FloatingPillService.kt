@@ -8,6 +8,9 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.BitmapFactory
+import android.widget.ImageView
+import java.net.URL
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -64,7 +67,16 @@ class FloatingPillService : Service() {
             }
             elevation = 16f
         }
-        val logo = PillIconView(this, false)
+        val logo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo JARVIS"
+        }
+        Thread {
+            try {
+                val bitmap = URL("https://elevoraofc-cmyk.github.io/Jarvis-the-la-vi/app/icon-192.png").openStream().use { BitmapFactory.decodeStream(it) }
+                if (bitmap != null) post { setImageBitmap(bitmap) }
+            } catch (_: Exception) {}
+        }.start()
         val spacer = View(this)
         val mic = PillIconView(this, true).apply {
             background = GradientDrawable().apply {
@@ -74,15 +86,15 @@ class FloatingPillService : Service() {
             }
             contentDescription = "Abrir JARVIS para falar"
         }
-        root.addView(logo, LinearLayout.LayoutParams(48, 48))
+        root.addView(logo, LinearLayout.LayoutParams(40, 40))
         root.addView(spacer, LinearLayout.LayoutParams(1, 1, 1f))
-        root.addView(mic, LinearLayout.LayoutParams(48, 48))
+        root.addView(mic, LinearLayout.LayoutParams(52, 52))
 
         val overlayType = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
-            420, 104, overlayType,
+            WindowManager.LayoutParams.MATCH_PARENT, 104, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; x = 0; y = 100 }
@@ -109,7 +121,7 @@ class FloatingPillService : Service() {
                 else -> true
             }
         }
-        mic.setOnClickListener { openJarvis() }
+        mic.setOnClickListener { startVoiceFlow() }
         wm.addView(root, params)
         pill = root
     }
@@ -144,6 +156,13 @@ class FloatingPillService : Service() {
                 canvas.drawLine(cx - 6f, cy + 18f, cx + 6f, cy + 18f, paint)
             }
         }
+    }
+
+    private fun startVoiceFlow() {
+        val intent = Intent(this, MainActivity::class.java)
+            .putExtra("start_voice_capture", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { startActivity(intent) } catch (_: Exception) { openJarvis() }
     }
 
     private fun openJarvis() {
