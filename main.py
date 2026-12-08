@@ -693,10 +693,11 @@ TOOL_DECLARATIONS = [
         "description": (
             "Captures the screen or the latest frame from the background webcam for visual analysis. "
             "Use angle='camera' whenever the user asks what they are holding, showing, wearing, "
-            "or what object is in front of the webcam. Use angle='screen' for questions about "
-            "the computer display. The webcam normally stays active in the background, but its "
-            "frames are sent to Gemini only when the user asks you to inspect the camera image. "
-            "Describe only what is actually visible; say when uncertain."
+            "what object is in front of the webcam, or what is placed on the JARVIS projected tabletop. "
+            "For tabletop questions, inspect the current top-down webcam frame when the user asks what an object is; "
+            "this is on-demand visual analysis, not continuous automatic recognition. Use angle='screen' for questions about "
+            "the computer display. The webcam normally stays active in the background, but its frames are sent to Gemini "
+            "only when the user asks you to inspect the camera image. Describe only what is actually visible; say when uncertain."
         ),
         "parameters": {
             "type": "OBJECT",
