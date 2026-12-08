@@ -1,0 +1,137 @@
+package com.jarvis.overlay
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.abs
+
+class FloatingPillService : Service() {
+    private lateinit var wm: WindowManager
+    private var pill: View? = null
+    private lateinit var params: WindowManager.LayoutParams
+    private val channelId = "jarvis_overlay_active"
+    private val appUrl = "https://elevoraofc-cmyk.github.io/Jarvis-the-la-vi/app/"
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        val notification = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, channelId)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("JARVIS flutuante ativo")
+                .setContentText("Toque na pílula para voltar ao JARVIS.")
+                .setOngoing(true).build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("JARVIS flutuante ativo")
+                .setContentText("Toque na pílula para voltar ao JARVIS.")
+                .setOngoing(true).build()
+        }
+        startForeground(731, notification)
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        showPill()
+    }
+
+    private fun showPill() {
+        if (pill != null) return
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(11, 5, 8, 5)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(7, 12, 22)); cornerRadius = 100f
+                setStroke(2, Color.rgb(0, 190, 230))
+            }
+            elevation = 16f
+        }
+        val logo = TextView(this).apply {
+            text = "◉"; textSize = 27f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setTextColor(Color.rgb(0, 212, 255))
+        }
+        val spacer = View(this)
+        val mic = TextView(this).apply {
+            text = "●"; textSize = 18f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(0, 212, 255))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(Color.rgb(12, 38, 51))
+                setStroke(1, Color.rgb(0, 170, 210))
+            }
+            contentDescription = "Abrir JARVIS para falar"
+        }
+        root.addView(logo, LinearLayout.LayoutParams(38, 42))
+        root.addView(spacer, LinearLayout.LayoutParams(54, 1, 1f))
+        root.addView(mic, LinearLayout.LayoutParams(38, 38))
+
+        val overlayType = if (Build.VERSION.SDK_INT >= 26)
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        params = WindowManager.LayoutParams(
+            178, 54, overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 70; y = 100 }
+
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
+        root.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    startX = params.x; startY = params.y; moved = false; true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downX).toInt()
+                    val dy = (event.rawY - downY).toInt()
+                    if (abs(dx) > 8 || abs(dy) > 8) moved = true
+                    if (moved) {
+                        params.x = startX + dx; params.y = startY + dy
+                        try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> { if (!moved) openJarvis(); true }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+        mic.setOnClickListener { openJarvis() }
+        wm.addView(root, params)
+        pill = root
+    }
+
+    private fun openJarvis() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(appUrl))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { startActivity(intent) } catch (_: Exception) {}
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(channelId, "Pílula flutuante do JARVIS", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        pill?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        pill = null
+        super.onDestroy()
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+}
