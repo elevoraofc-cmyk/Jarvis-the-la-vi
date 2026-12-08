@@ -124,6 +124,28 @@ PLUGIN = {
 
 _session = None
 _lock = threading.Lock()
+_table_window = None
+
+def _tabletop(action: str, player=None) -> str:
+    global _table_window
+    from core.lab3d.window import bridge
+    def work():
+        global _table_window
+        if action == "mesa_abrir":
+            if _table_window is not None and not getattr(_table_window, "_closed", True):
+                _table_window.show()
+                _table_window.raise_()
+                _table_window.activateWindow()
+                return "A interface da mesa já estava aberta."
+            from core.tabletop.window import TabletopWindow
+            _table_window = TabletopWindow(player=player)
+            return "Interface projetada aberta. Calibre os quatro cantos da mesa."
+        if _table_window is None or getattr(_table_window, "_closed", True):
+            return "A interface da mesa não está aberta."
+        _table_window.close()
+        _table_window = None
+        return "Interface da mesa fechada."
+    return bridge().call(work, timeout=20.0)
 
 
 def _get():
@@ -233,6 +255,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     acao = str(p.get("acao", "")).strip().lower()
     try:
+        if acao in ("mesa_abrir", "mesa_fechar"):
+            return _tabletop(acao, player)
         sess = _get()
     except ImportError as e:
         path = _log("inicializar/importar módulo", e)
