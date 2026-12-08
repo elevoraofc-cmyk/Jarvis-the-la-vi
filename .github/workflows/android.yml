@@ -1,0 +1,40 @@
+name: APK do JARVIS (Android)
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compilar
+        run: gradle -p android assembleDebug --no-daemon --stacktrace
+      - name: Renomear
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk JARVIS.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-apk
+          path: JARVIS.apk
+      - name: Publicar no Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android
+          name: JARVIS Android
+          body: Baixe o JARVIS.apk abaixo pelo celular e instale.
+          files: JARVIS.apk
+          make_latest: true
