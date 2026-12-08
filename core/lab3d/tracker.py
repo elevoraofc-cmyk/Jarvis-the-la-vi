@@ -146,9 +146,15 @@ class HandTracker:
         except Exception as e:
             return False, str(e)
         try:
-            if cam_start and not cam_start():
-                det.close()
-                return False, "A câmera do JARVIS está desligada e não consegui ligá-la."
+            if cam_start:
+                camera_result = cam_start()
+                if isinstance(camera_result, tuple):
+                    camera_ok, camera_msg = camera_result
+                else:
+                    camera_ok, camera_msg = bool(camera_result), "A câmera do JARVIS está desligada e não consegui ligá-la."
+                if not camera_ok:
+                    det.close()
+                    return False, str(camera_msg)
         except Exception as e:
             det.close()
             return False, f"Erro ao acessar a câmera do JARVIS: {e}"
