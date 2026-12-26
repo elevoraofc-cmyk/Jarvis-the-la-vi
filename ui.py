@@ -3866,113 +3866,86 @@ class MainWindow(QMainWindow):
             print(f"[MiniBar] não foi possível atualizar botão da barra de tarefas: {exc}")
 
     def _build_mini_bar(self):
-        """Capsule translucida por fora, com corpo preto e cantos arredondados."""
+        """Mascote flutuante compacto: arrastável e clicável para restaurar o JARVIS."""
         bar = QWidget(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                       | Qt.WindowType.WindowStaysOnTopHint)
-        bar.setObjectName("JarvisMiniBarWindow")
+        bar.setObjectName("JarvisFloatingMascotWindow")
         bar.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         bar.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        bar.setFixedSize(238, 50)
-        bar.setStyleSheet("QWidget#JarvisMiniBarWindow { background: transparent; border: none; }")
+        bar.setFixedSize(82, 82)
+        bar.setToolTip("JARVIS — clique para abrir; arraste para mover")
+        bar.setStyleSheet("QWidget#JarvisFloatingMascotWindow { background: transparent; border: none; }")
 
-        outer = QVBoxLayout(bar)
-        outer.setContentsMargins(2, 2, 2, 2)
-        outer.setSpacing(0)
-        class _DraggableCapsule(QFrame):
-            """Permite arrastar a barra pela area livre, sem interferir no botao."""
+        class _Mascot(QFrame):
             def __init__(self, parent=None):
                 super().__init__(parent)
                 self._drag_offset = None
+                self._press_pos = None
+                self._moved = False
+                self.setFixedSize(82, 82)
+                self.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.setToolTip("Clique para restaurar o JARVIS")
+                self.setStyleSheet("background: transparent; border: none;")
+
+            def paintEvent(self, event):
+                p = QPainter(self)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                # Aura azul sobre núcleo preto, com detalhe violeta discreto.
+                p.setPen(QPen(QColor(53, 215, 255, 105), 2.2))
+                p.setBrush(QColor(5, 10, 18, 238))
+                p.drawEllipse(QRectF(4, 4, 74, 74))
+                p.setPen(QPen(QColor("#35d7ff"), 2.0))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawArc(QRectF(7, 7, 68, 68), 35 * 16, 275 * 16)
+                p.setPen(QPen(QColor("#8057d8"), 1.5))
+                p.drawArc(QRectF(10, 10, 62, 62), 210 * 16, 95 * 16)
+                icon_path = CONFIG_DIR / "jarvis.ico"
+                pix = QIcon(str(icon_path)).pixmap(43, 43) if icon_path.is_file() else QPixmap()
+                if not pix.isNull():
+                    p.drawPixmap(19, 19, pix)
+                else:
+                    p.setPen(QColor("#35d7ff"))
+                    p.setFont(QFont("Segoe UI", 25, QFont.Weight.Bold))
+                    p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "J")
+                p.end()
 
             def mousePressEvent(self, event):
                 if event.button() == Qt.MouseButton.LeftButton:
-                    self._drag_offset = event.globalPosition().toPoint() - bar.frameGeometry().topLeft()
+                    self._press_pos = event.globalPosition().toPoint()
+                    self._drag_offset = self._press_pos - bar.frameGeometry().topLeft()
+                    self._moved = False
                     event.accept()
                     return
                 super().mousePressEvent(event)
 
             def mouseMoveEvent(self, event):
                 if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
-                    bar.move(event.globalPosition().toPoint() - self._drag_offset)
+                    pos = event.globalPosition().toPoint()
+                    if (pos - self._press_pos).manhattanLength() > 6:
+                        self._moved = True
+                    if self._moved:
+                        bar.move(pos - self._drag_offset)
                     event.accept()
                     return
                 super().mouseMoveEvent(event)
 
             def mouseReleaseEvent(self, event):
+                was_click = self._press_pos is not None and not self._moved
                 self._drag_offset = None
+                self._press_pos = None
+                if event.button() == Qt.MouseButton.LeftButton and was_click:
+                    self.window().parentWidget()
+                    self_parent = self.parentWidget()
+                    if self_parent is not None:
+                        self_parent._restore_from_mini_bar()
+                    event.accept()
+                    return
                 super().mouseReleaseEvent(event)
 
-        capsule = _DraggableCapsule(bar)
-        capsule.setObjectName("JarvisMiniBarCapsule")
-        capsule.setStyleSheet("""
-            QFrame#JarvisMiniBarCapsule {
-                background-color: #050505;
-                border: 1px solid #30343a;
-                border-radius: 26px;
-            }
-            QLabel { color: #e8f7ff; background: transparent; border: none; }
-        """)
-        outer.addWidget(capsule)
-        layout = QHBoxLayout(capsule)
-        layout.setContentsMargins(10, 2, 7, 2)
-        layout.setSpacing(8)
-
-        icon_label = QLabel()
-        icon_path = CONFIG_DIR / "jarvis.ico"
-        if icon_path.is_file():
-            pix = QIcon(str(icon_path)).pixmap(24, 24)
-            if not pix.isNull():
-                icon_label.setPixmap(pix)
-        icon_label.setFixedSize(26, 26)
-        layout.addWidget(icon_label)
-
-        name = QLabel("J.A.R.V.I.S")
-        name.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
-        layout.addWidget(name)
-        layout.addStretch(1)
-
-        class _SquareExpandButton(QPushButton):
-            """Botao de restaurar com quatro cantos, como o icone de expandir."""
-            def __init__(self, parent=None):
-                super().__init__(parent)
-                self.setFixedSize(28, 28)
-                self.setToolTip("Restaurar JARVIS")
-                self.setCursor(Qt.CursorShape.PointingHandCursor)
-                self.setStyleSheet("QPushButton { background: transparent; border: none; } QPushButton:hover { background: rgba(53,215,255,28); border-radius: 20px; }")
-            def paintEvent(self, event):
-                super().paintEvent(event)
-                p = QPainter(self)
-                p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor("#35d7ff"))
-
-                # Quatro cantos grossos em "L", sem ligar os segmentos
-                # pelo meio: o centro do quadrado fica totalmente aberto.
-                margin = 3.5
-                thickness = 2.7
-                # Bracos mais curtos deixam um vao bem visivel entre
-                # os quatro cantos, reforcando que o quadrado e aberto.
-                arm = 6.5
-                far = self.width() - margin
-                bottom = self.height() - margin
-
-                # Superior esquerdo
-                p.drawRect(QRectF(margin, margin, arm, thickness))
-                p.drawRect(QRectF(margin, margin, thickness, arm))
-                # Superior direito
-                p.drawRect(QRectF(far - arm, margin, arm, thickness))
-                p.drawRect(QRectF(far - thickness, margin, thickness, arm))
-                # Inferior esquerdo
-                p.drawRect(QRectF(margin, bottom - thickness, arm, thickness))
-                p.drawRect(QRectF(margin, bottom - arm, thickness, arm))
-                # Inferior direito
-                p.drawRect(QRectF(far - arm, bottom - thickness, arm, thickness))
-                p.drawRect(QRectF(far - thickness, bottom - arm, thickness, arm))
-                p.end()
-
-        restore_btn = _SquareExpandButton(capsule)
-        restore_btn.clicked.connect(self._restore_from_mini_bar)
-        layout.addWidget(restore_btn)
+        outer = QVBoxLayout(bar)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(_Mascot(bar))
         self._mini_bar = bar
 
     def _show_mini_bar(self):
