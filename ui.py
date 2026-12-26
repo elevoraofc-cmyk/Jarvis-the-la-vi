@@ -3876,6 +3876,8 @@ class MainWindow(QMainWindow):
         bar.setToolTip("JARVIS — clique para abrir; arraste para mover")
         bar.setStyleSheet("QWidget#JarvisFloatingMascotWindow { background: transparent; border: none; }")
 
+        owner = self
+
         class _Mascot(QFrame):
             def __init__(self, parent=None):
                 super().__init__(parent)
@@ -3934,10 +3936,7 @@ class MainWindow(QMainWindow):
                 self._drag_offset = None
                 self._press_pos = None
                 if event.button() == Qt.MouseButton.LeftButton and was_click:
-                    self.window().parentWidget()
-                    self_parent = self.parentWidget()
-                    if self_parent is not None:
-                        self_parent._restore_from_mini_bar()
+                    owner._restore_from_mini_bar()
                     event.accept()
                     return
                 super().mouseReleaseEvent(event)
